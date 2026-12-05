@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/api/auth.module';
 import { MailModule } from '../../mail/api/mail.module';
 import { DISASTER_PIPELINE_QUEUE } from '../../queue/queue.constants';
+import { RagModule } from '../../rag/api/rag.module';
 import { SubscriberModule } from '../../subscriber/api/subscriber.module';
 import { AdminDisasterController } from './admin-disaster.controller';
 import { ClassifyUrgencyAgent } from './agents/classify-urgency.agent';
@@ -22,6 +23,7 @@ import { PrismaDisasterRepository } from './repository/prisma-disaster.repositor
     MailModule,
     SubscriberModule,
     AuthModule,
+    RagModule,
   ],
   controllers: [DisasterController, AdminDisasterController],
   providers: [

@@ -9,6 +9,7 @@ import type {
   DisasterType,
   UrgencyLevel,
 } from '../../prisma/generated/client';
+import type { RagService } from '../../rag/api/rag.service';
 import type { SubscriberEntity } from '../../subscriber/api/entities/subscriber.entity';
 import type { SubscriberRepository } from '../../subscriber/api/interface/subscriber-repository.interface';
 import type { UrgencyResult, VerificationResult } from './agents/types';
@@ -85,14 +86,16 @@ function buildService() {
     sendSubscribeConfirm: jest.fn(),
   };
   const pipeline = { enqueue: jest.fn(), run: jest.fn() };
+  const rag = { getSafetyAdvice: jest.fn().mockResolvedValue(null) };
   const service = new DisasterService(
     disasters as unknown as DisasterRepository,
     subscribers as unknown as SubscriberRepository,
     mail as unknown as MailService,
     pipeline as unknown as DisasterPipelineService,
+    rag as unknown as RagService,
   );
 
-  return { service, disasters, subscribers, mail, pipeline };
+  return { service, disasters, subscribers, mail, pipeline, rag };
 }
 
 describe('DisasterService', () => {

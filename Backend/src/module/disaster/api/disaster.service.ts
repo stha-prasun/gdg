@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { MailService } from '../../mail/api/mail.service';
 import type { MailDisaster } from '../../mail/api/types/mail.types';
+import { RagService } from '../../rag/api/rag.service';
+import type { SafetyAdvice } from '../../rag/api/types/rag.types';
 import { SUBSCRIBER_REPOSITORY } from '../../subscriber/api/constants/subscriber.constants';
 import type { SubscriberRepository } from '../../subscriber/api/interface/subscriber-repository.interface';
 import type { Country } from './constants/disaster.constants';
@@ -36,6 +38,7 @@ export class DisasterService {
     @Inject(MailService) private readonly mail: MailService,
     @Inject(DisasterPipelineService)
     private readonly pipeline: DisasterPipelineService,
+    @Inject(RagService) private readonly rag: RagService,
   ) {}
 
   async listPublic(query: ListDisastersQueryDto) {
@@ -76,7 +79,7 @@ export class DisasterService {
   }
 
   async decide(id: string, dto: DecisionDto, userId: string) {
-    await this.requireDisaster(id);
+    const disaster = await this.requireDisaster(id);
 
     const now = new Date();
     let transitioned: boolean;
@@ -118,7 +121,9 @@ export class DisasterService {
     }
 
     if (dto.decision === 'APPROVE') {
-      await this.fanOutCitizenAlerts(id);
+      const safetyAdvice = await this.buildSafetyAdvice(disaster);
+
+      await this.fanOutCitizenAlerts(id, safetyAdvice);
     }
 
     return (await this.requireDisaster(id)).toAdmin();
@@ -142,7 +147,32 @@ export class DisasterService {
     return disaster;
   }
 
-  private async fanOutCitizenAlerts(id: string): Promise<void> {
+  private async buildSafetyAdvice(
+    disaster: DisasterEntity,
+  ): Promise<SafetyAdvice | null> {
+    try {
+      return await this.rag.getSafetyAdvice({
+        type: disaster.type,
+        title: disaster.title,
+        summary: disaster.summary,
+        location: disaster.location,
+        country: disaster.country,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      this.logger.warn(
+        `Failed to generate safety advice for ${disaster.id}: ${message}`,
+      );
+
+      return null;
+    }
+  }
+
+  private async fanOutCitizenAlerts(
+    id: string,
+    safetyAdvice: SafetyAdvice | null,
+  ): Promise<void> {
     const disaster = await this.disasters.findById(id);
 
     if (!disaster) {
@@ -150,7 +180,7 @@ export class DisasterService {
     }
 
     const subscribers = await this.subscribers.findConfirmedActive();
-    const mailDisaster = this.toMailDisaster(disaster);
+    const mailDisaster = this.toMailDisaster(disaster, safetyAdvice);
     let queued = 0;
 
     for (const subscriber of subscribers) {
@@ -171,7 +201,10 @@ export class DisasterService {
     );
   }
 
-  private toMailDisaster(disaster: DisasterEntity): MailDisaster {
+  private toMailDisaster(
+    disaster: DisasterEntity,
+    safetyAdvice: SafetyAdvice | null,
+  ): MailDisaster {
     return {
       id: disaster.id,
       title: disaster.title,
@@ -180,6 +213,13 @@ export class DisasterService {
       location: disaster.location,
       eventDate: disaster.eventDate,
       summary: disaster.summary,
+      safetyAdvice: safetyAdvice
+        ? {
+            actions: safetyAdvice.actions,
+            pages: safetyAdvice.pages,
+            source: safetyAdvice.source,
+          }
+        : null,
       urgencyLevel: disaster.urgency.level,
       urgency: disaster.urgency,
       verification: disaster.verification,

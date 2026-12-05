@@ -19,6 +19,11 @@ export interface MailDisaster {
   location: string;
   eventDate: Date | null;
   summary: string;
+  safetyAdvice?: {
+    actions: string[];
+    pages: number[];
+    source: string;
+  } | null;
   urgencyLevel: string;
   urgency?: {
     level?: string;
