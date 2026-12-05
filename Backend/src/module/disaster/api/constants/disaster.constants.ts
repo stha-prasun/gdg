@@ -1,3 +1,5 @@
+export const DISASTER_REPOSITORY = Symbol('DISASTER_REPOSITORY');
+
 export const COUNTRIES = ['Nepal', 'India', 'China'] as const;
 
 export type Country = (typeof COUNTRIES)[number];
