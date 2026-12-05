@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { BloomFilterService } from './bloom/bloom-filter.service';
 import { CsrfGuard } from './guards/csrf.guard';
 import { SessionAuthGuard } from './guards/session-auth.guard';
 import { BcryptPasswordHasher } from './hashing/bcrypt-password-hasher';
@@ -10,6 +11,7 @@ import { SESSION_REPOSITORY } from './session/session.constants';
 @Global()
 @Module({
   providers: [
+    BloomFilterService,
     RedisThrottlerStorage,
     {
       provide: PASSWORD_HASHER,
@@ -23,6 +25,7 @@ import { SESSION_REPOSITORY } from './session/session.constants';
     CsrfGuard,
   ],
   exports: [
+    BloomFilterService,
     RedisThrottlerStorage,
     PASSWORD_HASHER,
     SESSION_REPOSITORY,

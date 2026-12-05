@@ -204,7 +204,9 @@ Processing:
   - admin alert: `admin:<disasterId>`
   - citizen alert: `citizen:<disasterId>:<subscriberId>`
   - subscribe confirm: `confirm:<subscriberId>:<confirmTokenPrefix>`
+- Citizen alerts use a Redis-backed Bloom filter as a fast negative check before the alert log lookup.
 - The DB unique constraint `(disasterId, recipientEmail, kind)` is the final guard against duplicate sends.
+- Bloom filter settings: `BLOOM_FILTER_BITS`, `BLOOM_FILTER_HASHES`, `BLOOM_FILTER_TTL_SECONDS`.
 - If a duplicate job is added with the same `jobId`, BullMQ ignores it.
 
 ## 9. Module Wiring
