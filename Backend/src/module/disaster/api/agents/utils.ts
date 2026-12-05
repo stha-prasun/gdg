@@ -9,6 +9,16 @@ export function todayUtc(): Date {
   return new Date();
 }
 
+export function formatTodayUtc(): string {
+  const now = todayUtc();
+  const weekday = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+
+  return `${weekday} ${now.toISOString().slice(0, 10)}`;
+}
+
 export function parseDate(value: string | null | undefined): Date | null {
   if (!value) {
     return null;
