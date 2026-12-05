@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin | Disaster Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: { paper: 'var(--paper)', surface: 'var(--surface)', ink: 'var(--ink)', muted: 'var(--muted)', line: 'var(--line)', accent: 'var(--accent)', 'accent-ink': 'var(--accent-ink)' },
+  fontFamily: { display: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'], sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'] }
+} } };
+</script>
+<style>
+  :root {
+    --paper:#F1F3F0; --surface:#FFFFFF; --ink:#14222B; --muted:#56666E; --line:#D7DDD9;
+    --accent:#0E5C63; --accent-ink:#FFFFFF; --on:#FFFFFF;
+    --mod:#8F6200; --high:#BF4A14; --crit:#A8132D;
+    color-scheme: light;
+    box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0E1519; --surface:#162027; --ink:#E6ECEA; --muted:#93A3A9; --line:#263540;
+      --accent:#4FB3BA; --accent-ink:#06262A; --on:#10161A;
+      --mod:#E3B341; --high:#F08A55; --crit:#F0687F; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0E1519; --surface:#162027; --ink:#E6ECEA; --muted:#93A3A9; --line:#263540;
+    --accent:#4FB3BA; --accent-ink:#06262A; --on:#10161A;
+    --mod:#E3B341; --high:#F08A55; --crit:#F0687F; color-scheme: dark;
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body { background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+  body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:30; background:var(--surface); }
+  .sev-moderate { --c:var(--mod); }
+  .sev-high { --c:var(--high); }
+  .sev-critical { --c:var(--crit); }
+  .bar { background: var(--c); }
+  .txt-c { color: var(--c); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .pop { animation: pop .18s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+</style>
+</head>
+<body>
+
+<header class="sticky z-40 border-b border-line bg-surface" style="top:env(safe-area-inset-top,0px)">
+  <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 lg:px-6">
+    <div class="flex items-baseline gap-3"><span class="font-display text-xl font-bold tracking-tight">Disaster Watch</span><span class="text-sm text-muted">Admin</span></div>
+    <a href="citizen.html" class="text-sm font-medium underline">Open citizen page</a>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="pop w-full max-w-md rounded-lg bg-surface p-6">
+    <h2 id="m-title" class="font-display text-xl font-bold"></h2>
+    <p id="m-body" class="mt-2 text-[15px] leading-relaxed text-muted"></p>
+    <div class="mt-6 flex justify-end gap-3">
+      <button id="m-cancel" class="rounded px-4 py-2 text-sm font-medium hover:bg-paper">Cancel</button>
+      <button id="m-ok" class="rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"></button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="pop fixed bottom-6 left-1/2 z-50 hidden -translate-x-1/2 rounded bg-ink px-4 py-2.5 text-sm font-medium text-paper" role="status"></div>
+
+<script>
+const day = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+const SUBSCRIBERS = 1248;
+// SAMPLE DATA in the shape of verified_disasters.json. "status" is set by the admin:
+// pending | sent | held. Replace this array with a fetch from your backend.
+let events = [
+  { id: 1, title: "Magnitude 6.8 earthquake in Sindhupalchok", type: "earthquake", country: "Nepal", location: "Sindhupalchok", event_date: day(0),
+    summary: "A magnitude 6.8 earthquake struck Sindhupalchok district. At least 14 people have died and several buildings collapsed. Rescue teams are on site and aftershocks continue.",
+    sources: [{ domain: "kathmandupost.com", title: "Quake hits Sindhupalchok" }, { domain: "reuters.com", title: "Strong quake jolts Nepal" }, { domain: "earthquake.usgs.gov", title: "USGS: M6.8 Nepal" }],
+    verification: { confidence: 0.91, reasoning: "Three independent sources, including USGS, agree on location, magnitude and date." },
+    urgency: { level: "high", model_level: "high", override_reasons: [] }, status: "pending" },
+  { id: 5, title: "Cloudburst floods villages in Chamoli", type: "flood", country: "India", location: "Chamoli, Uttarakhand", event_date: day(0),
+    summary: "A cloudburst sent flash floods through villages in Chamoli. Nine people have died and about 30 are missing. A national highway is blocked by debris.",
+    sources: [{ domain: "thehindu.com", title: "Chamoli cloudburst: 9 dead" }, { domain: "ndtv.com", title: "Rescue under way in Chamoli" }],
+    verification: { confidence: 0.85, reasoning: "Two trusted outlets agree on place, date and casualty figures." },
+    urgency: { level: "high", model_level: "high", override_reasons: [] }, status: "pending" },
+  { id: 2, title: "Brahmaputra floods displace thousands in Assam", type: "flood", country: "India", location: "Dibrugarh, Assam", event_date: day(1),
+    summary: "Heavy rain pushed the Brahmaputra over its banks in Dibrugarh. More than 20,000 people have moved to relief camps. No deaths are confirmed.",
+    sources: [{ domain: "thehindu.com", title: "Assam floods worsen" }, { domain: "ndtv.com", title: "Dibrugarh under water" }],
+    verification: { confidence: 0.82, reasoning: "Two trusted outlets report the same event and date." },
+    urgency: { level: "moderate", model_level: "moderate", override_reasons: [] }, status: "pending" },
+  { id: 3, title: "Landslide buries village in Sichuan", type: "landslide", country: "China", location: "Aba Prefecture, Sichuan", event_date: day(2),
+    summary: "A landslide after days of rain buried part of a mountain village. More than 100 people are dead or missing. Rescue efforts continue.",
+    sources: [{ domain: "xinhuanet.com", title: "Landslide in Sichuan" }, { domain: "scmp.com", title: "Rescuers search Sichuan village" }, { domain: "bbc.com", title: "China landslide" }],
+    verification: { confidence: 0.88, reasoning: "Multiple trusted outlets agree and casualty counts are consistent." },
+    urgency: { level: "critical", model_level: "high", override_reasons: ["100 deaths reported"] }, status: "sent" },
+  { id: 4, title: "Glacial lake outburst damages Mustang trail", type: "glacial_lake_outburst", country: "Nepal", location: "Mustang", event_date: day(2),
+    summary: "A small glacial lake outburst washed out a footbridge and part of a trail. No casualties were reported.",
+    sources: [{ domain: "risingnepaldaily.com", title: "GLOF damages trail" }, { domain: "onlinekhabar.com", title: "Mustang GLOF" }],
+    verification: { confidence: 0.76, reasoning: "Two local outlets agree, with limited detail." },
+    urgency: { level: "moderate", model_level: "moderate", override_reasons: [] }, status: "held" },
+];
+
+const RANK = { moderate: 0, high: 1, critical: 2 };
+const LABEL = { moderate: "Moderate", high: "High", critical: "Critical" };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nice = t => t.replace(/_/g, " ");
+const ageDays = e => Math.round((new Date(day(0)) - new Date(e.event_date)) / 864e5);
+const when = e => { const n = ageDays(e); return n === 0 ? "Today" : n === 1 ? "Yesterday" : n + " days ago"; };
+const longDate = e => new Date(e.event_date + "T00:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const scale = l => `<span class="sev-${l} inline-flex items-center gap-2" role="img" aria-label="Urgency: ${LABEL[l]}">
+  <span class="flex gap-1">${[0, 1, 2].map(k => `<span class="h-2 w-7 rounded-sm ${k <= RANK[l] ? "bar" : "bg-line"}"></span>`).join("")}</span>
+  <span class="txt-c text-sm font-semibold">${LABEL[l]}</span></span>`;
+
+let tab = "pending", country = "all", sel = null, showDetail = false;
+
+function admin() {
+  const inTab = events.filter(e => e.status === tab && (country === "all" || e.country === country))
+    .sort((a, b) => RANK[b.urgency.level] - RANK[a.urgency.level] || ageDays(a) - ageDays(b));
+  if (!inTab.find(e => e.id === sel)) sel = inTab[0] ? inTab[0].id : null;
+  const n = s => events.filter(e => e.status === s).length;
+  const tabs = [["pending", "Awaiting decision"], ["sent", "Sent"], ["held", "Held back"]]
+    .map(([k, l]) => `<button data-tab="${k}" class="border-b-2 pb-2 text-sm ${tab === k ? "border-ink font-semibold" : "border-transparent text-muted"}">${l} <span class="text-muted">${n(k)}</span></button>`).join("");
+  const chips = ["all", "Nepal", "India", "China"].map(c => `<button data-country="${c}" class="rounded-full border px-3 py-1 text-sm ${country === c ? "border-ink bg-ink text-paper" : "border-line text-muted"}">${c === "all" ? "All countries" : c}</button>`).join("");
+  const item = e => `<button data-pick="${e.id}" class="sev-${e.urgency.level} relative block w-full border-b border-line py-4 pl-7 pr-5 text-left ${e.id === sel ? "bg-surface" : "hover:bg-surface/60"}">
+      <span class="bar absolute inset-y-0 left-0 ${e.id === sel ? "w-2.5" : "w-1.5"}"></span>
+      <span class="block font-display text-[17px] font-semibold leading-snug">${esc(e.title)}</span>
+      <span class="mt-1 block text-sm text-muted">${esc(e.location)}, ${e.country}</span>
+      <span class="mt-2 block text-sm"><span class="txt-c font-semibold">${LABEL[e.urgency.level]}</span> <span class="text-muted">${when(e)}</span></span>
+    </button>`;
+  const cur = events.find(e => e.id === sel);
+  return `<div class="mx-auto grid max-w-7xl lg:grid-cols-[380px_1fr]">
+    <section class="${showDetail ? "hidden lg:block" : ""} border-line lg:min-h-[calc(100vh-57px)] lg:border-r">
+      <div class="px-5 pt-6 lg:px-6"><h1 class="font-display text-2xl font-bold">Alert queue</h1>
+        <p class="mt-1 text-sm text-muted">Events that passed verification and were classified. You decide whether citizens are told.</p>
+        <div class="mt-5 flex gap-5 border-b border-line">${tabs}</div>
+        <div class="my-4 flex flex-wrap gap-2">${chips}</div></div>
+      <div class="border-t border-line">${inTab.length ? inTab.map(item).join("") : `<p class="px-6 py-10 text-sm text-muted">${tab === "pending" ? "Nothing needs a decision right now. New verified events will appear here and arrive in your inbox." : "No events here yet."}</p>`}</div>
+    </section>
+    <section class="${showDetail ? "" : "hidden lg:block"}">${cur ? detail(cur) : `<div class="p-10 text-muted">Select an event to review it.</div>`}</section>
+  </div>`;
+}
+
+function detail(e) {
+  const u = e.urgency, v = e.verification, raised = u.override_reasons.length && u.level !== u.model_level;
+  const fact = (k, val) => `<div><dt class="text-sm text-muted">${k}</dt><dd class="mt-0.5 font-medium">${val}</dd></div>`;
+  const bar = e.status === "pending"
+    ? `<div class="flex flex-wrap items-center justify-between gap-3"><p class="max-w-sm text-sm text-muted">Sending emails ${SUBSCRIBERS.toLocaleString()} citizens and adds this update to the citizen page.</p>
+        <div class="flex gap-3"><button data-hold="${e.id}" class="rounded border border-line px-4 py-2.5 text-sm font-medium hover:bg-paper">Hold back</button>
+        <button data-send="${e.id}" class="rounded bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink">Send to ${SUBSCRIBERS.toLocaleString()} citizens</button></div></div>`
+    : e.status === "sent"
+      ? `<p class="text-sm">Sent to ${SUBSCRIBERS.toLocaleString()} citizens. <a href="citizen.html" class="font-semibold underline">View on the citizen page</a></p>`
+      : `<div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-muted">Held back. Citizens have not been told.</p><button data-restore="${e.id}" class="rounded border border-line px-4 py-2 text-sm font-medium hover:bg-paper">Move back to awaiting decision</button></div>`;
+  return `<div class="sev-${u.level} pop flex min-h-[calc(100vh-57px)] flex-col">
+    <div class="flex-1 px-5 py-6 lg:px-10 lg:py-8">
+      <button data-back class="mb-4 text-sm font-medium underline lg:hidden">Back to queue</button>
+      <p class="text-sm capitalize text-muted">${nice(e.type)}, ${when(e).toLowerCase()}</p>
+      <h2 class="mt-1 max-w-2xl font-display text-3xl font-bold leading-tight lg:text-4xl">${esc(e.title)}</h2>
+      <div class="mt-4">${scale(u.level)}</div>
+      ${raised ? `<p class="mt-2 text-sm text-muted">The classifier said ${LABEL[u.model_level].toLowerCase()}. It was raised to ${LABEL[u.level].toLowerCase()} because ${esc(u.override_reasons.join(", "))}.</p>` : ""}
+      <dl class="mt-8 grid max-w-2xl grid-cols-2 gap-x-8 gap-y-5 border-y border-line py-6 sm:grid-cols-3">
+        ${fact("Where", `${esc(e.location)}, ${e.country}`)}${fact("Happened", longDate(e))}${fact("Verified", `${Math.round(v.confidence * 100)}% confidence`)}
+      </dl>
+      <p class="mt-6 max-w-[65ch] text-[17px] leading-relaxed">${esc(e.summary)}</p>
+      <h3 class="mt-8 font-display text-lg font-bold">Verification</h3>
+      <p class="mt-1 max-w-[65ch] text-muted">${esc(v.reasoning)}</p>
+      <ul class="mt-3 max-w-xl divide-y divide-line border-y border-line text-sm">${e.sources.map(s => `<li class="flex justify-between gap-4 py-2"><span class="font-medium">${esc(s.domain)}</span><span class="text-right text-muted">${esc(s.title)}</span></li>`).join("")}</ul>
+      <h3 class="mt-10 font-display text-lg font-bold">The email citizens will get</h3>
+      <div class="mt-3 max-w-xl overflow-hidden rounded border border-line shadow-sm" style="background:#fff;color:#1b242a">
+        <div class="px-5 py-3 text-sm" style="border-bottom:1px solid #e3e7e5"><span style="color:#6a7880">Subject</span>&nbsp; [${LABEL[u.level]}] ${esc(e.title)}</div>
+        <div class="px-5 py-6"><div class="bar mb-4 h-1.5 w-14"></div>
+          <p class="font-display text-xl font-bold leading-snug">${esc(e.title)}</p>
+          <p class="mt-1 text-sm" style="color:#6a7880">${LABEL[u.level]} urgency. ${esc(e.location)}, ${e.country}. ${longDate(e)}.</p>
+          <p class="mt-3 text-[15px] leading-relaxed">${esc(e.summary)}</p>
+          <p class="mt-4 text-sm" style="color:#6a7880">Reported by ${e.sources.map(s => esc(s.domain)).join(", ")}</p></div>
+      </div>
+    </div>
+    <div class="sticky bottom-0 border-t border-line bg-surface px-5 py-4 lg:px-10" style="padding-bottom:calc(1rem + env(safe-area-inset-bottom,0px))">${bar}</div>
+  </div>`;
+}
+
+let pendingFn = null, toastTimer;
+const m_title = document.getElementById("m-title"), m_body = document.getElementById("m-body"), m_ok = document.getElementById("m-ok"), modal = document.getElementById("modal");
+function openModal(title, body, ok, fn) {
+  m_title.textContent = title; m_body.textContent = body; m_ok.textContent = ok; pendingFn = fn;
+  modal.classList.remove("hidden"); modal.classList.add("flex"); m_ok.focus();
+}
+function closeModal() { modal.classList.add("hidden"); modal.classList.remove("flex"); pendingFn = null; }
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 2600); }
+document.getElementById("m-cancel").onclick = closeModal;
+m_ok.onclick = () => { const f = pendingFn; closeModal(); if (f) f(); };
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeModal(); });
+
+function render() { document.getElementById("app").innerHTML = admin(); }
+
+document.getElementById("app").addEventListener("click", ev => {
+  const t = ev.target.closest("button"); if (!t) return;
+  const d = t.dataset, find = id => events.find(e => e.id === +id);
+  if (d.tab) { tab = d.tab; showDetail = false; }
+  else if (d.country) { country = d.country; showDetail = false; }
+  else if (d.pick) { sel = +d.pick; showDetail = true; window.scrollTo(0, 0); }
+  else if (d.back !== undefined) { showDetail = false; }
+  else if (d.hold) { find(d.hold).status = "held"; showDetail = false; toast("Held back. Citizens were not told."); }
+  else if (d.restore) { find(d.restore).status = "pending"; showDetail = false; }
+  else if (d.send) {
+    const e = find(d.send);
+    openModal(`Send to ${SUBSCRIBERS.toLocaleString()} citizens?`, `They will get an email titled “${e.title}”, and the update will appear on the citizen page. You cannot unsend an email.`, "Send alert",
+      () => { e.status = "sent"; showDetail = false; render(); toast("Alert sent to " + SUBSCRIBERS.toLocaleString() + " citizens"); });
+    return;
+  } else return;
+  render();
+});
+render();
+</script>
+</body>
+</html>
