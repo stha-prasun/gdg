@@ -13,6 +13,7 @@ import { SUBSCRIBER_REPOSITORY } from '../../subscriber/api/constants/subscriber
 import type { SubscriberRepository } from '../../subscriber/api/interface/subscriber-repository.interface';
 import type { Country } from './constants/disaster.constants';
 import { DISASTER_REPOSITORY } from './constants/disaster.constants';
+import { DisasterEventsService } from './disaster-events.service';
 import type { DecisionDto } from './dto/decision.dto';
 import type {
   AdminListDisastersQueryDto,
@@ -39,6 +40,8 @@ export class DisasterService {
     @Inject(DisasterPipelineService)
     private readonly pipeline: DisasterPipelineService,
     @Inject(RagService) private readonly rag: RagService,
+    @Inject(DisasterEventsService)
+    private readonly events: DisasterEventsService,
   ) {}
 
   async listPublic(query: ListDisastersQueryDto) {
@@ -120,13 +123,16 @@ export class DisasterService {
       );
     }
 
+    const updated = (await this.requireDisaster(id)).toAdmin();
+    this.events.disasterUpdated(updated);
+
     if (dto.decision === 'APPROVE') {
       const safetyAdvice = await this.buildSafetyAdvice(disaster);
 
       await this.fanOutCitizenAlerts(id, safetyAdvice);
     }
 
-    return (await this.requireDisaster(id)).toAdmin();
+    return updated;
   }
 
   private resolveCountry(filter?: CountryFilter): Country | undefined {

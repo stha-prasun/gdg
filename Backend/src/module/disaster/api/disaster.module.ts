@@ -12,6 +12,7 @@ import { VerifyDisasterAgent } from './agents/verify-disaster.agent';
 import { DISASTER_REPOSITORY } from './constants/disaster.constants';
 import { DisasterController } from './disaster.controller';
 import { DisasterService } from './disaster.service';
+import { DisasterEventsService } from './disaster-events.service';
 import { DisasterPipelineProcessor } from './pipeline/disaster-pipeline.processor';
 import { DisasterPipelineScheduler } from './pipeline/disaster-pipeline.scheduler';
 import { DisasterPipelineService } from './pipeline/disaster-pipeline.service';
@@ -33,6 +34,7 @@ import { PrismaDisasterRepository } from './repository/prisma-disaster.repositor
     DisasterPipelineService,
     DisasterPipelineProcessor,
     DisasterPipelineScheduler,
+    DisasterEventsService,
     DisasterService,
     {
       provide: DISASTER_REPOSITORY,

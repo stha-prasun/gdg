@@ -1,4 +1,8 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import {
+  createAsyncThunk,
+  createSlice,
+  type PayloadAction,
+} from '@reduxjs/toolkit'
 import { toDisaster } from '../../lib/adapters'
 import { api, getErrorMessage } from '../../lib/api'
 import type { Disaster } from '../../lib/types'
@@ -6,6 +10,13 @@ import type { RootState } from '../index'
 
 export type LoadStatus = 'idle' | 'loading' | 'succeeded' | 'failed'
 export type MutationStatus = 'idle' | 'loading' | 'succeeded' | 'failed'
+
+export interface PipelineSummary {
+  scanned: number
+  verified: number
+  inserted: number
+  skipped: number
+}
 
 interface DisastersState {
   publicItems: Disaster[]
@@ -19,6 +30,7 @@ interface DisastersState {
   pipelineStatus: MutationStatus
   pipelineError: string | null
   pipelineJobId: string | null
+  pipelineSummary: PipelineSummary | null
 }
 
 const initialState: DisastersState = {
@@ -33,6 +45,7 @@ const initialState: DisastersState = {
   pipelineStatus: 'idle',
   pipelineError: null,
   pipelineJobId: null,
+  pipelineSummary: null,
 }
 
 export const fetchPublicDisasters = createAsyncThunk<
@@ -104,6 +117,37 @@ export const runDisasterPipeline = createAsyncThunk<
   }
 })
 
+const upsertAdminDisaster = (state: DisastersState, disaster: Disaster) => {
+  const index = state.adminItems.findIndex((item) => item.id === disaster.id)
+
+  if (index >= 0) {
+    state.adminItems[index] = disaster
+  } else {
+    state.adminItems.unshift(disaster)
+  }
+
+  state.adminStatus = 'succeeded'
+  state.adminError = null
+}
+
+const syncPublicDisaster = (state: DisastersState, disaster: Disaster) => {
+  const index = state.publicItems.findIndex((item) => item.id === disaster.id)
+
+  if (disaster.status === 'sent') {
+    if (index >= 0) {
+      state.publicItems[index] = disaster
+    } else {
+      state.publicItems.unshift(disaster)
+    }
+
+    return
+  }
+
+  if (index >= 0) {
+    state.publicItems.splice(index, 1)
+  }
+}
+
 const disastersSlice = createSlice({
   name: 'disasters',
   initialState,
@@ -113,6 +157,23 @@ const disastersSlice = createSlice({
     },
     clearPipelineError: (state) => {
       state.pipelineError = null
+    },
+    adminDisasterCreated: (state, action: PayloadAction<Disaster>) => {
+      upsertAdminDisaster(state, action.payload)
+    },
+    adminDisasterUpdated: (state, action: PayloadAction<Disaster>) => {
+      upsertAdminDisaster(state, action.payload)
+      syncPublicDisaster(state, action.payload)
+    },
+    pipelineCompleted: (state, action: PayloadAction<PipelineSummary>) => {
+      state.pipelineStatus = 'succeeded'
+      state.pipelineError = null
+      state.pipelineSummary = action.payload
+    },
+    pipelineFailed: (state, action: PayloadAction<string>) => {
+      state.pipelineStatus = 'failed'
+      state.pipelineError = action.payload
+      state.pipelineSummary = null
     },
   },
   extraReducers: (builder) => {
@@ -148,29 +209,8 @@ const disastersSlice = createSlice({
       .addCase(decideDisaster.fulfilled, (state, action) => {
         state.decisionStatus = 'succeeded'
         state.decisionError = null
-
-        const updated = action.payload
-        const adminIndex = state.adminItems.findIndex(
-          (item) => item.id === updated.id,
-        )
-
-        if (adminIndex >= 0) {
-          state.adminItems[adminIndex] = updated
-        }
-
-        const publicIndex = state.publicItems.findIndex(
-          (item) => item.id === updated.id,
-        )
-
-        if (updated.status === 'sent') {
-          if (publicIndex >= 0) {
-            state.publicItems[publicIndex] = updated
-          } else {
-            state.publicItems.unshift(updated)
-          }
-        } else if (publicIndex >= 0) {
-          state.publicItems.splice(publicIndex, 1)
-        }
+        upsertAdminDisaster(state, action.payload)
+        syncPublicDisaster(state, action.payload)
       })
       .addCase(decideDisaster.rejected, (state, action) => {
         state.decisionStatus = 'failed'
@@ -180,6 +220,7 @@ const disastersSlice = createSlice({
         state.pipelineStatus = 'loading'
         state.pipelineError = null
         state.pipelineJobId = null
+        state.pipelineSummary = null
       })
       .addCase(runDisasterPipeline.fulfilled, (state, action) => {
         state.pipelineStatus = 'succeeded'
@@ -188,11 +229,19 @@ const disastersSlice = createSlice({
       .addCase(runDisasterPipeline.rejected, (state, action) => {
         state.pipelineStatus = 'failed'
         state.pipelineError = action.payload ?? 'Unable to start the search'
+        state.pipelineSummary = null
       })
   },
 })
 
-export const { clearDecisionError, clearPipelineError } = disastersSlice.actions
+export const {
+  adminDisasterCreated,
+  adminDisasterUpdated,
+  clearDecisionError,
+  clearPipelineError,
+  pipelineCompleted,
+  pipelineFailed,
+} = disastersSlice.actions
 
 export const selectPublicDisasters = (state: RootState) =>
   state.disasters.publicItems
@@ -215,5 +264,7 @@ export const selectPipelineError = (state: RootState) =>
   state.disasters.pipelineError
 export const selectPipelineJobId = (state: RootState) =>
   state.disasters.pipelineJobId
+export const selectPipelineSummary = (state: RootState) =>
+  state.disasters.pipelineSummary
 
 export default disastersSlice.reducer

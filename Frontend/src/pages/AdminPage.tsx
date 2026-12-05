@@ -3,6 +3,7 @@ import { AppHeader } from '../components/AppHeader'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Toast } from '../components/Toast'
 import { UrgencyScale } from '../components/UrgencyScale'
+import { useAdminDisasterStream } from '../hooks/useAdminDisasterStream'
 import { useToast } from '../hooks/useToast'
 import { ageDays, LABEL, longDate, nice, RANK, when } from '../lib/format'
 import type { UiStatus } from '../lib/types'
@@ -21,6 +22,7 @@ import {
   selectDecisionStatus,
   selectPipelineError,
   selectPipelineStatus,
+  selectPipelineSummary,
 } from '../store/slices/disastersSlice'
 
 type Tab = UiStatus
@@ -74,6 +76,8 @@ export const AdminPage = () => {
   const actionError = useAppSelector(selectDecisionError)
   const pipelineStatus = useAppSelector(selectPipelineStatus)
   const pipelineError = useAppSelector(selectPipelineError)
+  const pipelineSummary = useAppSelector(selectPipelineSummary)
+  const streamStatus = useAdminDisasterStream()
   const [tab, setTab] = useState<Tab>('pending')
   const [country, setCountry] = useState<Country>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -455,6 +459,23 @@ export const AdminPage = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  streamStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+                aria-hidden="true"
+              />
+              {streamStatus === 'live'
+                ? 'Live updates'
+                : streamStatus === 'connecting'
+                  ? 'Connecting…'
+                  : 'Reconnecting…'}
+            </span>
             <button
               type="button"
               onClick={loadEvents}
@@ -479,7 +500,11 @@ export const AdminPage = () => {
             className="mb-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted"
             role="status"
           >
-            Search queued. Refresh the queue in a moment to see new events.
+            {pipelineSummary
+              ? `Search finished. ${pipelineSummary.inserted} new ${
+                  pipelineSummary.inserted === 1 ? 'event' : 'events'
+                } added.`
+              : 'Search queued. New events will appear automatically.'}
           </p>
         )}
 
