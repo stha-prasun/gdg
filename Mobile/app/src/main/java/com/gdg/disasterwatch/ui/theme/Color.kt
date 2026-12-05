@@ -1,4 +1,4 @@
-package com.example.disasterwatch.ui.theme
+package com.gdg.disasterwatch.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

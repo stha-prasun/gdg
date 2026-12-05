@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "disasterwatch"
+rootProject.name = "DisasterWatch"
 include(":app")

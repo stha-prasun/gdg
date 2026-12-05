@@ -1,4 +1,4 @@
-package com.example.disasterwatch.ui.theme
+package com.gdg.disasterwatch.ui.theme
 
 import android.app.Activity
 import android.os.Build
@@ -34,7 +34,7 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun DisasterwatchTheme(
+fun DisasterWatchTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = true,

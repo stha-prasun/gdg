@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark override of the paper token for the launch window. -->
+    <color name="paper">#0E1519</color>
+</resources>

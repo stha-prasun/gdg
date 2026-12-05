@@ -1,4 +1,4 @@
-package com.example.disasterwatch.ui.theme
+package com.gdg.disasterwatch.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

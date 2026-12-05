@@ -1,4 +1,4 @@
-package com.example.disasterwatch
+package com.gdg.disasterwatch
 
 import org.junit.Test
 
