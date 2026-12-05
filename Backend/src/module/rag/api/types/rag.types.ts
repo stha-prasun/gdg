@@ -30,3 +30,23 @@ export interface RagIndex {
   sourceHash: string;
   chunks: RagIndexChunk[];
 }
+
+export interface RagSearchResult {
+  chunk: RagChunk;
+  score: number;
+}
+
+export interface SafetyAdviceInput {
+  type: string;
+  title: string;
+  summary: string;
+  location: string;
+  country: string;
+}
+
+export interface SafetyAdvice {
+  actions: string[];
+  pages: number[];
+  source: string;
+  foundInContext: boolean;
+}
