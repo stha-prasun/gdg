@@ -340,8 +340,7 @@ export const AdminPage = () => {
       <AppHeader
         label="Admin"
         links={[
-          { to: '/', label: 'Home' },
-          { to: '/citizen', label: 'Citizen' },
+          { to: '/', label: 'Citizen' },
           { to: '/admin/login', label: 'Sign out', onClick: signOut },
         ]}
       />

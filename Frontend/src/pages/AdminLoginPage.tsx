@@ -71,10 +71,7 @@ export const AdminLoginPage = () => {
 
         <div className="mt-5 flex justify-center gap-4 text-sm">
           <Link to="/" className="underline hover:text-accent">
-            ← Back to home
-          </Link>
-          <Link to="/citizen" className="underline hover:text-accent">
-            View citizen site
+            ← Back to the site
           </Link>
         </div>
       </div>
