@@ -2,7 +2,9 @@
 
 Disaster Watch is a full-stack disaster monitoring and alerting platform for Nepal, India, and China. It discovers recent natural disasters from news and USGS sources, verifies and classifies them with AI agents, lets an admin approve or hold each event, and emails verified alerts to subscribed citizens.
 
-The project is a monorepo with a NestJS API, a React admin and citizen frontend, PostgreSQL, Redis, BullMQ workers, and an optional retrieval-augmented generation (RAG) layer for safety advice.
+The project is a monorepo with a NestJS API, a React admin and citizen frontend, a native Android citizen app, PostgreSQL, Redis, BullMQ workers, and an optional retrieval-augmented generation (RAG) layer for safety advice.
+
+A native Android app brings the same verified citizen feed to mobile. It is the citizen experience only; admin review and approval stay on the web dashboard.
 
 ## Table of Contents
 
@@ -23,10 +25,12 @@ The project is a monorepo with a NestJS API, a React admin and citizen frontend,
 - [Database and Prisma](#database-and-prisma)
 - [Queues and Scheduling](#queues-and-scheduling)
 - [Frontend](#frontend)
+- [Mobile App](#mobile-app)
 - [Testing and Quality](#testing-and-quality)
 - [Build and Production](#build-and-production)
 - [Troubleshooting](#troubleshooting)
 - [Known Limitations](#known-limitations)
+- [Collaborators](#collaborators)
 - [Documentation Index](#documentation-index)
 
 ## What It Does
@@ -58,6 +62,9 @@ The public feed is read-only. Real-time streaming is currently admin-only.
 - RAG-generated "What to do now" safety actions from the Nepal disaster guide.
 - Redis-backed sessions, CSRF protection, role checks, and rate limiting.
 - Redux Toolkit frontend state.
+- Native Android citizen app built with Kotlin and Jetpack Compose.
+- Country filters, dispatch detail, source links, and email subscription on mobile.
+- Pull-to-refresh, light/dark theme, and offline sample fallback in the app.
 - Swagger/OpenAPI documentation.
 - Docker Compose for PostgreSQL and Redis.
 
@@ -138,7 +145,9 @@ Redis is used for sessions, rate-limit counters, the Bloom filter, and BullMQ. P
 | Frontend state        | Redux Toolkit 2, React Redux 9                              |
 | Routing               | React Router 8                                              |
 | Styling               | Tailwind CSS 3                                              |
-| Tooling               | Biome, Lefthook, Commitlint, Jest, Docker Compose           |
+| Mobile                | Android, Kotlin 2.2, Jetpack Compose, Material 3            |
+| Mobile build          | Gradle Kotlin DSL, minSdk 26, targetSdk 37, Java 17         |
+| Tooling               | Biome, Lefthook, Commitlint, Jest, Gradle, Docker Compose   |
 
 ## Repository Layout
 
@@ -171,6 +180,14 @@ gdg/
       lib/                        # API client, adapters, types, formatting, session
       pages/                      # Citizen, admin, and admin login pages
       store/                      # Redux store and slices
+  Mobile/
+    app/
+      src/main/java/com/gdg/disasterwatch/
+        data/                     # API client, models, repositories, formatting
+        ui/                       # Compose screens, components, controller, theme
+      src/test/                   # JVM unit tests
+      src/androidTest/            # Compose UI tests
+  docs/                           # Project documentation (see docs/README.md)
   docker/
     docker-compose.yml            # PostgreSQL and Redis
   reference/                      # Python prototype and static HTML mockups
@@ -643,6 +660,23 @@ Frontend: `http://localhost:5173`
 
 Open `http://localhost:5173/admin/login` and use the seeded admin credentials.
 
+### 8. Start the Android app (optional)
+
+Open `Mobile/` in Android Studio and run the `app` configuration on an emulator or device, or:
+
+```bash
+cd Mobile
+./gradlew installDebug
+```
+
+The default debug build talks to `http://10.0.2.2:3000/api/v1`, the emulator alias for the host machine's `localhost`. For a physical device, point it at your machine's LAN IP:
+
+```bash
+./gradlew installDebug -Pdisasterwatch.apiBaseUrl=http://192.168.1.10:3000/api/v1
+```
+
+The app is citizen-facing only; admin actions are performed in the web dashboard.
+
 ### Optional: rebuild the RAG index
 
 ```bash
@@ -854,6 +888,68 @@ The auth/CSRF session is cached in `sessionStorage` under `dw-admin-session`.
 
 Tailwind CSS with custom CSS variables for paper, surface, ink, muted, line, accent, and accent ink. Fonts are Bricolage Grotesque and IBM Plex Sans.
 
+## Mobile App
+
+The `Mobile/` directory contains a native Android app for citizens, written in Kotlin with Jetpack Compose and Material 3. It is a thin, read-mostly client over the public API.
+
+### Scope
+
+- Shows the approved citizen feed for Nepal, India, and China.
+- Country filter chips with per-country counts.
+- Lead dispatch card plus an "Earlier verified updates" list.
+- Dispatch detail with urgency, verification confidence, summary, and source links.
+- Email alert subscription using the public subscriber endpoint.
+- Pull-to-refresh, light/dark theme toggle, and accessibility semantics.
+- Falls back to bundled sample dispatches when the live API is unreachable.
+
+The app does **not** include the admin experience. There is no admin login, review queue, pipeline trigger, or dispatch log on mobile. Those remain on the React web dashboard.
+
+### Architecture
+
+| Layer          | Location                                        | Responsibility                                    |
+| -------------- | ----------------------------------------------- | ------------------------------------------------- |
+| UI             | `ui/screens`, `ui/components`, `ui/theme`       | Compose screens, shared components, and theming   |
+| State holder   | `ui/DisasterWatchController.kt`                 | Pure Kotlin state, filtering, theme, subscription |
+| Repository     | `data/RemoteDisasterRepository.kt`              | Live feed, fallback data, refresh status          |
+| API client     | `data/DisasterWatchApiClient.kt`                | `HttpURLConnection` calls to the public endpoints |
+| Models/mapping | `data/Disaster.kt`, `data/DisasterDtoMapper.kt` | Domain types and JSON parsing                     |
+
+It uses no third-party networking library beyond the Android/JDK standard library, and the controller has no Android framework dependencies so it can be unit tested on the JVM.
+
+### Endpoints used
+
+- `GET /api/v1/disasters?country=<all|Nepal|India|China>&limit=50`
+- `POST /api/v1/subscribers`
+
+### Configuration
+
+The API base URL is compiled into `BuildConfig.API_BASE_URL` from the Gradle property `disasterwatch.apiBaseUrl`. It defaults to the Android emulator loopback address `http://10.0.2.2:3000/api/v1`, which reaches a backend running on the host.
+
+```bash
+cd Mobile
+./gradlew assembleDebug -Pdisasterwatch.apiBaseUrl=http://10.0.2.2:3000/api/v1
+```
+
+On Windows PowerShell use `.\gradlew.bat` instead.
+
+A development build pointed at `10.0.2.2`, `localhost`, or a LAN IP requests the Android 16+ `ACCESS_LOCAL_NETWORK` permission automatically. A release build pointed at a public HTTPS host does not ask.
+
+### Build and run
+
+- Open `Mobile/` in Android Studio, or use the Gradle wrapper.
+- Requires JDK 17 and an Android SDK with API 37 (compile/target); `minSdk` is 26.
+- `assembleDebug` builds an APK; `installDebug` installs it on a running emulator or device.
+
+### Tests
+
+```bash
+cd Mobile
+./gradlew testDebugUnitTest
+./gradlew connectedDebugAndroidTest
+```
+
+The JVM tests cover JSON parsing, DTO mapping, feed selection, the repository, and the controller. The instrumented test covers the citizen feed UI.
+
 ## Testing and Quality
 
 ### Backend
@@ -877,6 +973,17 @@ npm run build
 ```
 
 There is currently no frontend test runner.
+
+### Mobile
+
+```bash
+cd Mobile
+./gradlew testDebugUnitTest
+./gradlew connectedDebugAndroidTest
+./gradlew assembleDebug
+```
+
+On Windows PowerShell use `.\gradlew.bat`. Unit tests run on the JVM; connected tests need an emulator or device.
 
 ### Root tooling
 
@@ -1019,12 +1126,36 @@ npm --prefix Frontend run lint
 - Root Biome lint includes legacy reference mockups and may report pre-existing issues.
 - There is no browser-level E2E test suite.
 - There is no public registration, password reset, or admin user management.
+- The Android app is citizen-only; it has no admin login, review queue, or pipeline controls.
+- The Android app does not receive push notifications. It refreshes on launch, on pull-to-refresh, and when returning to the foreground after five minutes.
+- The Android app relies on the public feed and subscriber endpoints only; it does not use SSE.
 - RAG uses a static prebuilt index; it must be rebuilt when the guide PDF changes.
 - There are no health, metrics, or tracing endpoints yet.
 
+## Collaborators
+
+- **Prasun Shrestha** — [@stha-prasun](https://github.com/stha-prasun)
+- **Umang** — [@UmangKan](https://github.com/UmangKan) (Collaborator)
+- **Ankit** — [@Ankit0921](https://github.com/Ankit0921) (Collaborator)
+- **Rehan Basnet** — [@RehanBasnet](https://github.com/RehanBasnet) (Collaborator)
+
 ## Documentation Index
 
-Detailed design notes live next to each backend module:
+Consolidated project documents live in `docs/`:
+
+- [Documentation index](docs/README.md)
+- [Architecture](docs/architecture.md)
+- [Getting started](docs/getting-started.md)
+- [API reference](docs/api-reference.md)
+- [Database and data model](docs/database.md)
+- [Disaster pipeline and RAG](docs/disaster-pipeline.md)
+- [Mobile app](docs/mobile-app.md)
+- [Authentication and security](docs/security.md)
+- [Deployment](docs/deployment.md)
+- [Contributing](docs/contributing.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+Detailed design notes also live next to each backend module:
 
 - Auth: `Backend/src/module/auth/docs/login-implementation-plan.md`
 - Disaster monitoring: `Backend/src/module/disaster/docs/disaster-monitoring-implementation-plan.md`
