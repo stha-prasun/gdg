@@ -113,6 +113,10 @@ export const api = {
           body: { decision },
         },
       ),
+    runPipeline: () =>
+      request<{ jobId: string | null }>('/disasters/admin/pipeline/run', {
+        method: 'POST',
+      }),
   },
   subscribers: {
     subscribe: (email: string) =>

@@ -1,31 +1,36 @@
 import { type FormEvent, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { getErrorMessage } from '../lib/api'
-import { isSignedIn, signIn } from '../lib/auth'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import {
+  clearAuthError,
+  loginAdmin,
+  selectAuthError,
+  selectAuthStatus,
+  selectAuthSubmitting,
+} from '../store/slices/authSlice'
 
 export const AdminLoginPage = () => {
   const navigate = useNavigate()
+  const dispatch = useAppDispatch()
+  const status = useAppSelector(selectAuthStatus)
+  const error = useAppSelector(selectAuthError)
+  const submitting = useAppSelector(selectAuthSubmitting)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
 
-  if (isSignedIn()) return <Navigate to="/admin" replace />
+  if (status === 'checking' || status === 'authenticated') {
+    return <Navigate to="/admin" replace />
+  }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (submitting) return
 
-    setError(null)
-    setSubmitting(true)
-
     try {
-      await signIn(email.trim(), password)
+      await dispatch(loginAdmin({ email: email.trim(), password })).unwrap()
       navigate('/admin', { replace: true })
-    } catch (loginError) {
-      setError(getErrorMessage(loginError))
-    } finally {
-      setSubmitting(false)
+    } catch {
+      return
     }
   }
 
@@ -55,7 +60,10 @@ export const AdminLoginPage = () => {
                 autoComplete="username"
                 required
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  if (error) dispatch(clearAuthError())
+                }}
                 placeholder="you@example.org"
                 className="mt-1.5 w-full rounded border border-line bg-paper px-3 py-2.5 outline-none focus:border-accent"
               />
@@ -71,7 +79,10 @@ export const AdminLoginPage = () => {
                 autoComplete="current-password"
                 required
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  if (error) dispatch(clearAuthError())
+                }}
                 placeholder="••••••••"
                 className="mt-1.5 w-full rounded border border-line bg-paper px-3 py-2.5 outline-none focus:border-accent"
               />

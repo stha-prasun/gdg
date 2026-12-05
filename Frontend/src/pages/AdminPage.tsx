@@ -4,11 +4,24 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { Toast } from '../components/Toast'
 import { UrgencyScale } from '../components/UrgencyScale'
 import { useToast } from '../hooks/useToast'
-import { toDisaster } from '../lib/adapters'
-import { api, getErrorMessage } from '../lib/api'
-import { signOut } from '../lib/auth'
 import { ageDays, LABEL, longDate, nice, RANK, when } from '../lib/format'
-import type { Disaster, UiStatus } from '../lib/types'
+import type { UiStatus } from '../lib/types'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import { clearAuth, logoutAdmin } from '../store/slices/authSlice'
+import {
+  clearDecisionError,
+  clearPipelineError,
+  decideDisaster,
+  fetchAdminDisasters,
+  runDisasterPipeline,
+  selectAdminDisasters,
+  selectAdminError,
+  selectAdminStatus,
+  selectDecisionError,
+  selectDecisionStatus,
+  selectPipelineError,
+  selectPipelineStatus,
+} from '../store/slices/disastersSlice'
 
 type Tab = UiStatus
 type Country = 'all' | 'Nepal' | 'India' | 'China'
@@ -53,34 +66,30 @@ const ACTION_COPY: Record<
 }
 
 export const AdminPage = () => {
-  const [events, setEvents] = useState<Disaster[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const dispatch = useAppDispatch()
+  const events = useAppSelector(selectAdminDisasters)
+  const adminStatus = useAppSelector(selectAdminStatus)
+  const loadError = useAppSelector(selectAdminError)
+  const decisionStatus = useAppSelector(selectDecisionStatus)
+  const actionError = useAppSelector(selectDecisionError)
+  const pipelineStatus = useAppSelector(selectPipelineStatus)
+  const pipelineError = useAppSelector(selectPipelineError)
   const [tab, setTab] = useState<Tab>('pending')
   const [country, setCountry] = useState<Country>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pendingAction, setPendingAction] = useState<Action | null>(null)
 
   const toast = useToast()
+  const loading = adminStatus === 'idle' || adminStatus === 'loading'
+  const busy = decisionStatus === 'loading'
+  const pipelineRunning = pipelineStatus === 'loading'
 
-  const loadEvents = useCallback(async () => {
-    setLoading(true)
-    setLoadError(null)
-
-    try {
-      const data = await api.disasters.admin()
-      setEvents(data.map((item) => toDisaster(item, 'admin')))
-    } catch (error) {
-      setLoadError(getErrorMessage(error))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadEvents = useCallback(() => {
+    void dispatch(fetchAdminDisasters())
+  }, [dispatch])
 
   useEffect(() => {
-    void loadEvents()
+    loadEvents()
   }, [loadEvents])
 
   const counts = useMemo(() => {
@@ -122,27 +131,34 @@ export const AdminPage = () => {
     const action = pendingAction
     const id = selected.id
 
-    setBusy(true)
-    setActionError(null)
+    dispatch(clearDecisionError())
 
     try {
-      const updated = await api.disasters.decide(id, DECISION[action])
-      const mapped = toDisaster(updated, 'admin')
+      await dispatch(
+        decideDisaster({ id, decision: DECISION[action] }),
+      ).unwrap()
 
-      setEvents((prev) =>
-        prev.map((event) => (event.id === mapped.id ? mapped : event)),
-      )
       setPendingAction(null)
       toast.show(ACTION_COPY[action].toast)
 
       if (action === 'send') setTab('sent')
       if (action === 'restore') setTab('pending')
       if (action === 'hold') setTab('held')
-    } catch (error) {
+    } catch {
       setPendingAction(null)
-      setActionError(getErrorMessage(error))
-    } finally {
-      setBusy(false)
+    }
+  }
+
+  const runScan = async () => {
+    if (pipelineRunning) return
+
+    dispatch(clearPipelineError())
+
+    try {
+      await dispatch(runDisasterPipeline()).unwrap()
+      toast.show('Disaster search queued')
+    } catch {
+      return
     }
   }
 
@@ -409,7 +425,14 @@ export const AdminPage = () => {
         label="Admin"
         links={[
           { to: '/', label: 'Citizen' },
-          { to: '/admin/login', label: 'Sign out', onClick: signOut },
+          {
+            to: '/admin/login',
+            label: 'Sign out',
+            onClick: () => {
+              dispatch(clearAuth())
+              void dispatch(logoutAdmin())
+            },
+          },
         ]}
       />
 
@@ -420,6 +443,52 @@ export const AdminPage = () => {
             role="alert"
           >
             {actionError}
+          </p>
+        )}
+
+        <div className="mb-4 flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-display text-sm font-bold">Disaster search</p>
+            <p className="mt-0.5 text-xs text-muted">
+              Run the discovery pipeline now instead of waiting for the next
+              scheduled scan.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={loadEvents}
+              disabled={loading}
+              className="rounded border border-line px-4 py-2 text-sm font-medium transition hover:bg-paper disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Refresh queue
+            </button>
+            <button
+              type="button"
+              onClick={() => void runScan()}
+              disabled={pipelineRunning}
+              className="rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {pipelineRunning ? 'Starting search…' : 'Search now'}
+            </button>
+          </div>
+        </div>
+
+        {pipelineStatus === 'succeeded' && (
+          <p
+            className="mb-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted"
+            role="status"
+          >
+            Search queued. Refresh the queue in a moment to see new events.
+          </p>
+        )}
+
+        {pipelineError && (
+          <p
+            className="mb-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm font-medium text-red-600"
+            role="alert"
+          >
+            {pipelineError}
           </p>
         )}
 

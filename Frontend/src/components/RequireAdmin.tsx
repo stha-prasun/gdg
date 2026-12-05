@@ -1,34 +1,22 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { Navigate } from 'react-router'
-import { clearAuth, isSignedIn, refreshSession } from '../lib/auth'
-
-type AuthState = 'checking' | 'authenticated' | 'anonymous'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import {
+  refreshAdminSession,
+  selectAuthStatus,
+} from '../store/slices/authSlice'
 
 export const RequireAdmin = ({ children }: { children: ReactNode }) => {
-  const [state, setState] = useState<AuthState>(
-    isSignedIn() ? 'checking' : 'anonymous',
-  )
+  const dispatch = useAppDispatch()
+  const status = useAppSelector(selectAuthStatus)
 
   useEffect(() => {
-    if (!isSignedIn()) {
-      setState('anonymous')
-      return
-    }
+    if (status !== 'checking') return
 
-    const controller = new AbortController()
+    void dispatch(refreshAdminSession())
+  }, [dispatch, status])
 
-    refreshSession(controller.signal)
-      .then(() => setState('authenticated'))
-      .catch(() => {
-        if (controller.signal.aborted) return
-        clearAuth()
-        setState('anonymous')
-      })
-
-    return () => controller.abort()
-  }, [])
-
-  if (state === 'checking') {
+  if (status === 'checking') {
     return (
       <main className="flex min-h-screen items-center justify-center text-sm text-muted">
         Checking your session…
@@ -36,7 +24,7 @@ export const RequireAdmin = ({ children }: { children: ReactNode }) => {
     )
   }
 
-  if (state === 'anonymous') return <Navigate to="/admin/login" replace />
+  if (status === 'anonymous') return <Navigate to="/admin/login" replace />
 
   return children
 }

@@ -1,10 +1,4 @@
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import {
@@ -14,45 +8,41 @@ import {
   ShieldCheckIcon,
 } from '../components/Icons'
 import { UrgencyScale } from '../components/UrgencyScale'
-import { toDisaster } from '../lib/adapters'
-import { api, getErrorMessage } from '../lib/api'
 import { longDate, nice, RANK, when } from '../lib/format'
-import type { Disaster } from '../lib/types'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import {
+  fetchPublicDisasters,
+  selectPublicDisasters,
+  selectPublicError,
+  selectPublicStatus,
+} from '../store/slices/disastersSlice'
+import {
+  selectSubscribeError,
+  selectSubscribeMessage,
+  selectSubscribeStatus,
+  subscribeEmail,
+} from '../store/slices/subscribersSlice'
 
 type Country = 'all' | 'Nepal' | 'India' | 'China'
 
 const COUNTRIES: Country[] = ['all', 'Nepal', 'India', 'China']
 
 export const CitizenPage = () => {
+  const dispatch = useAppDispatch()
+  const events = useAppSelector(selectPublicDisasters)
+  const publicStatus = useAppSelector(selectPublicStatus)
+  const loadError = useAppSelector(selectPublicError)
+  const subscribeStatus = useAppSelector(selectSubscribeStatus)
+  const subscribeMessage = useAppSelector(selectSubscribeMessage)
+  const subscribeError = useAppSelector(selectSubscribeError)
   const [country, setCountry] = useState<Country>('all')
-  const [events, setEvents] = useState<Disaster[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [email, setEmail] = useState('')
-  const [subscribing, setSubscribing] = useState(false)
-  const [subscribeMessage, setSubscribeMessage] = useState<string | null>(null)
-  const [subscribeError, setSubscribeError] = useState<string | null>(null)
-
-  const loadEvents = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true)
-    setLoadError(null)
-
-    try {
-      const data = await api.disasters.public(signal)
-      setEvents(data.map((item) => toDisaster(item, 'public')))
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      setLoadError(getErrorMessage(error))
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }, [])
+  const loading = publicStatus === 'idle' || publicStatus === 'loading'
+  const subscribing = subscribeStatus === 'loading'
 
   useEffect(() => {
-    const controller = new AbortController()
-    void loadEvents(controller.signal)
-    return () => controller.abort()
-  }, [loadEvents])
+    void dispatch(fetchPublicDisasters())
+  }, [dispatch])
 
   const countryCounts = useMemo(() => {
     const counts: Record<Country, number> = {
@@ -94,18 +84,11 @@ export const CitizenPage = () => {
     const trimmed = email.trim()
     if (!trimmed || subscribing) return
 
-    setSubscribing(true)
-    setSubscribeError(null)
-    setSubscribeMessage(null)
-
     try {
-      const response = await api.subscribers.subscribe(trimmed)
-      setSubscribeMessage(response.message)
+      await dispatch(subscribeEmail(trimmed)).unwrap()
       setEmail('')
-    } catch (error) {
-      setSubscribeError(getErrorMessage(error))
-    } finally {
-      setSubscribing(false)
+    } catch {
+      return
     }
   }
 
@@ -186,7 +169,7 @@ export const CitizenPage = () => {
             <p className="text-muted">{loadError}</p>
             <button
               type="button"
-              onClick={() => void loadEvents()}
+              onClick={() => void dispatch(fetchPublicDisasters())}
               className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
             >
               Try again
