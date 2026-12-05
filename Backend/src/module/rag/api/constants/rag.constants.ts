@@ -14,7 +14,7 @@ export const RAG_INDEX_PATH =
 
 export const RAG_SECTION_BY_DISASTER_TYPE: Record<string, string[]> = {
   earthquake: ['Earthquake'],
-  flood: ['Flood and Flash Flood', 'Urban Waterlogging and Drainage Flooding'],
+  flood: ['Flood and Flash Flood'],
   cyclone: ['Strong Wind, Hailstorm and Severe Storm'],
   storm: ['Strong Wind, Hailstorm and Severe Storm'],
   landslide: ['Landslide, Debris Flow and Slope Failure'],
