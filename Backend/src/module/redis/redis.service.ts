@@ -69,6 +69,39 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return this.client.exists(key);
   }
 
+  async setBits(
+    key: string,
+    offsets: number[],
+    ttlSeconds: number,
+  ): Promise<void> {
+    const pipeline = this.client.pipeline();
+
+    for (const offset of offsets) {
+      pipeline.setbit(key, offset, 1);
+    }
+
+    pipeline.expire(key, ttlSeconds);
+    await pipeline.exec();
+  }
+
+  async getBits(key: string, offsets: number[]): Promise<number[]> {
+    const pipeline = this.client.pipeline();
+
+    for (const offset of offsets) {
+      pipeline.getbit(key, offset);
+    }
+
+    const results = await pipeline.exec();
+
+    return (results ?? []).map(([error, value]) => {
+      if (error) {
+        throw error;
+      }
+
+      return Number(value);
+    });
+  }
+
   ping(): Promise<string> {
     return this.client.ping();
   }

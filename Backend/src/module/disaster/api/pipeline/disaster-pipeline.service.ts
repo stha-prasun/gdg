@@ -17,10 +17,13 @@ import { parseDate } from '../agents/utils';
 import { VerifyDisasterAgent } from '../agents/verify-disaster.agent';
 import {
   type Country,
+  DISASTER_REPOSITORY,
   getActiveCountries,
   LEVEL_RANK,
   type UrgencyLevelValue,
 } from '../constants/disaster.constants';
+import { DisasterEventsService } from '../disaster-events.service';
+import type { DisasterRepository } from '../interface/disaster-repository.interface';
 
 export interface PipelineSummary {
   scanned: number;
@@ -87,6 +90,10 @@ export class DisasterPipelineService {
     private readonly classifyAgent: ClassifyUrgencyAgent,
     @Inject(MailService) private readonly mailService: MailService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(DISASTER_REPOSITORY)
+    private readonly disasters: DisasterRepository,
+    @Inject(DisasterEventsService)
+    private readonly events: DisasterEventsService,
     @InjectQueue(DISASTER_PIPELINE_QUEUE)
     private readonly pipelineQueue: Queue,
   ) {}
@@ -98,6 +105,17 @@ export class DisasterPipelineService {
   }
 
   async run(): Promise<PipelineSummary> {
+    try {
+      return await this.runInternal();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      this.events.pipelineFailed(message);
+      throw error;
+    }
+  }
+
+  private async runInternal(): Promise<PipelineSummary> {
     const candidates = await this.searchAgent.search(getActiveCountries());
 
     this.logger.log(`Search returned ${candidates.length} candidate events`);
@@ -140,6 +158,12 @@ export class DisasterPipelineService {
 
       inserted += 1;
 
+      const disaster = await this.disasters.findById(id);
+
+      if (disaster) {
+        this.events.disasterCreated(disaster.toAdmin());
+      }
+
       try {
         await this.mailService.sendAdminAlert(this.toMailDisaster(id, event));
       } catch (error) {
@@ -161,6 +185,8 @@ export class DisasterPipelineService {
     this.logger.log(
       `Pipeline finished: scanned=${summary.scanned} verified=${summary.verified} inserted=${summary.inserted} skipped=${summary.skipped}`,
     );
+
+    this.events.pipelineCompleted(summary);
 
     return summary;
   }

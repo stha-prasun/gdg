@@ -16,6 +16,7 @@ import type { SubscriberRepository } from '../../subscriber/api/interface/subscr
 import type { UrgencyResult, VerificationResult } from './agents/types';
 import type { Country } from './constants/disaster.constants';
 import { DisasterService } from './disaster.service';
+import type { DisasterEventsService } from './disaster-events.service';
 import type { DecisionDto } from './dto/decision.dto';
 import type {
   AdminListDisastersQueryDto,
@@ -88,15 +89,17 @@ function buildService() {
   };
   const pipeline = { enqueue: jest.fn(), run: jest.fn() };
   const rag = { getSafetyAdvice: jest.fn().mockResolvedValue(null) };
+  const events = { disasterUpdated: jest.fn() };
   const service = new DisasterService(
     disasters as unknown as DisasterRepository,
     subscribers as unknown as SubscriberRepository,
     mail as unknown as MailService,
     pipeline as unknown as DisasterPipelineService,
     rag as unknown as RagService,
+    events as unknown as DisasterEventsService,
   );
 
-  return { service, disasters, subscribers, mail, pipeline, rag };
+  return { service, disasters, subscribers, mail, pipeline, rag, events };
 }
 
 describe('DisasterService', () => {
@@ -209,7 +212,7 @@ describe('DisasterService', () => {
 
   describe('decisions', () => {
     it('approves a pending disaster and fans out citizen alerts', async () => {
-      const { service, disasters, subscribers, mail } = buildService();
+      const { service, disasters, subscribers, mail, events } = buildService();
       const first = buildSubscriber('s1');
       const second = buildSubscriber('s2');
       disasters.findById.mockResolvedValue(buildEntity());
@@ -236,6 +239,10 @@ describe('DisasterService', () => {
         expect.objectContaining({ id: 'd1', urgencyLevel: 'high' }),
         first,
       );
+      expect(events.disasterUpdated).toHaveBeenCalledWith({
+        id: 'd1',
+        view: 'admin',
+      });
       expect(result).toEqual({ id: 'd1', view: 'admin' });
     });
 

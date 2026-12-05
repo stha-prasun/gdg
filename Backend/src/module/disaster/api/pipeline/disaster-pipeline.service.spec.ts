@@ -14,6 +14,8 @@ import type {
   VerifiedEvent,
 } from '../agents/types';
 import type { VerifyDisasterAgent } from '../agents/verify-disaster.agent';
+import type { DisasterEventsService } from '../disaster-events.service';
+import type { DisasterRepository } from '../interface/disaster-repository.interface';
 import { DisasterPipelineService } from './disaster-pipeline.service';
 
 function buildCandidate(
@@ -86,6 +88,12 @@ function buildService() {
     sendSubscribeConfirm: jest.fn(),
   };
   const prisma = { disaster: { create: jest.fn() } };
+  const disasters = { findById: jest.fn() };
+  const events = {
+    disasterCreated: jest.fn(),
+    pipelineCompleted: jest.fn(),
+    pipelineFailed: jest.fn(),
+  };
   const queue = { add: jest.fn() };
   const service = new DisasterPipelineService(
     search as unknown as SearchDisasterAgent,
@@ -93,10 +101,22 @@ function buildService() {
     classify as unknown as ClassifyUrgencyAgent,
     mail as unknown as MailService,
     prisma as unknown as PrismaService,
+    disasters as unknown as DisasterRepository,
+    events as unknown as DisasterEventsService,
     queue as unknown as Queue,
   );
 
-  return { service, search, verify, classify, mail, prisma, queue };
+  return {
+    service,
+    search,
+    verify,
+    classify,
+    mail,
+    prisma,
+    disasters,
+    events,
+    queue,
+  };
 }
 
 describe('DisasterPipelineService', () => {
@@ -133,8 +153,16 @@ describe('DisasterPipelineService', () => {
 
   describe('run', () => {
     it('verifies, classifies, persists and notifies for new events', async () => {
-      const { service, search, verify, classify, mail, prisma } =
-        buildService();
+      const {
+        service,
+        search,
+        verify,
+        classify,
+        mail,
+        prisma,
+        disasters,
+        events,
+      } = buildService();
       const first = buildCandidate({ title: 'Flood A' });
       const second = buildCandidate({ title: 'Quake B', type: 'earthquake' });
       search.search.mockResolvedValue([first, second]);
@@ -144,6 +172,9 @@ describe('DisasterPipelineService', () => {
       }));
       classify.classify.mockResolvedValue(buildClassified());
       prisma.disaster.create.mockResolvedValue({ id: 'd1' });
+      disasters.findById.mockResolvedValue({
+        toAdmin: () => ({ id: 'd1', view: 'admin' }),
+      });
       mail.sendAdminAlert.mockResolvedValue(undefined);
 
       const summary = await service.run();
@@ -167,10 +198,15 @@ describe('DisasterPipelineService', () => {
       expect(mail.sendAdminAlert).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'd1', urgencyLevel: 'high' }),
       );
+      expect(events.disasterCreated).toHaveBeenCalledWith({
+        id: 'd1',
+        view: 'admin',
+      });
+      expect(events.pipelineCompleted).toHaveBeenCalledWith(summary);
     });
 
     it('skips duplicates reported by the database', async () => {
-      const { service, search, verify, classify, mail, prisma } =
+      const { service, search, verify, classify, mail, prisma, events } =
         buildService();
       search.search.mockResolvedValue([buildCandidate()]);
       verify.verify.mockResolvedValue(buildVerified());
@@ -186,6 +222,7 @@ describe('DisasterPipelineService', () => {
         skipped: 1,
       });
       expect(mail.sendAdminAlert).not.toHaveBeenCalled();
+      expect(events.pipelineCompleted).toHaveBeenCalledWith(summary);
     });
 
     it('drops events whose urgency classification fails', async () => {
@@ -247,13 +284,15 @@ describe('DisasterPipelineService', () => {
     });
 
     it('propagates unexpected database errors', async () => {
-      const { service, search, verify, classify, prisma } = buildService();
+      const { service, search, verify, classify, prisma, events } =
+        buildService();
       search.search.mockResolvedValue([buildCandidate()]);
       verify.verify.mockResolvedValue(buildVerified());
       classify.classify.mockResolvedValue(buildClassified());
       prisma.disaster.create.mockRejectedValue(new Error('db down'));
 
       await expect(service.run()).rejects.toThrow('db down');
+      expect(events.pipelineFailed).toHaveBeenCalledWith('db down');
     });
 
     it('does not fail the run when the admin alert cannot be queued', async () => {

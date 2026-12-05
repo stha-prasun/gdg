@@ -1,6 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import { BloomFilterService, normalizeEmail } from '../../../common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   MAIL_JOB,
@@ -30,6 +31,15 @@ function mailJobOptions() {
   };
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: string }).code === 'P2002'
+  );
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -38,6 +48,8 @@ export class MailService {
     @Inject(MAIL_PROVIDER_TOKEN) private readonly provider: MailProvider,
     @InjectQueue(MAIL_QUEUE) private readonly mailQueue: Queue,
     @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(BloomFilterService)
+    private readonly bloom: BloomFilterService,
   ) {}
 
   async sendAdminAlert(disaster: MailDisaster): Promise<void> {
@@ -84,6 +96,7 @@ export class MailService {
       subscriber.id,
       subscriber.email,
       'CITIZEN_ALERT',
+      `mail:citizen-alert:${disaster.id}`,
     );
 
     if (!shouldSend) {
@@ -120,7 +133,28 @@ export class MailService {
     subscriberId: string | null,
     recipientEmail: string,
     kind: MailKindValue,
+    bloomNamespace: string | null = null,
   ): Promise<boolean> {
+    const bloomValue = normalizeEmail(recipientEmail);
+    const maybeSeen =
+      bloomNamespace === null
+        ? true
+        : await this.bloom.mightContain(bloomNamespace, bloomValue);
+
+    if (bloomNamespace !== null && !maybeSeen) {
+      await this.bloom.add(bloomNamespace, bloomValue);
+
+      try {
+        await this.createLog(disasterId, subscriberId, recipientEmail, kind);
+
+        return true;
+      } catch (error) {
+        if (!isUniqueViolation(error)) {
+          throw error;
+        }
+      }
+    }
+
     const existing = await this.prisma.disasterAlertEmail.findUnique({
       where: {
         disasterId_recipientEmail_kind: {
@@ -148,6 +182,17 @@ export class MailService {
       return true;
     }
 
+    await this.createLog(disasterId, subscriberId, recipientEmail, kind);
+
+    return true;
+  }
+
+  private async createLog(
+    disasterId: string,
+    subscriberId: string | null,
+    recipientEmail: string,
+    kind: MailKindValue,
+  ): Promise<void> {
     await this.prisma.disasterAlertEmail.create({
       data: {
         disasterId,
@@ -158,8 +203,6 @@ export class MailService {
         status: 'QUEUED',
       },
     });
-
-    return true;
   }
 
   private async enqueue(jobId: string, data: MailJobData): Promise<void> {

@@ -21,7 +21,12 @@ function resolveCorsOptions(): CorsOptions {
     origin: origins.length > 0 ? origins : false,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', CSRF_HEADER_NAME],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      CSRF_HEADER_NAME,
+      'Last-Event-ID',
+    ],
   };
 }
 

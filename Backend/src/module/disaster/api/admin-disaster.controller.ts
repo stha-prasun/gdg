@@ -5,9 +5,11 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  type MessageEvent,
   Param,
   Post,
   Query,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -20,8 +22,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Observable } from 'rxjs';
 import {
   type AuthContext,
   CSRF_HEADER_NAME,
@@ -32,6 +36,7 @@ import {
 import { Roles } from '../../auth/api/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/api/guards/roles.guard';
 import { DisasterService } from './disaster.service';
+import { DisasterEventsService } from './disaster-events.service';
 import { DecisionDto } from './dto/decision.dto';
 import { DisasterResponseDto } from './dto/disaster-response.dto';
 import { AdminListDisastersQueryDto } from './dto/list-disasters-query.dto';
@@ -48,6 +53,8 @@ import { AdminListDisastersQueryDto } from './dto/list-disasters-query.dto';
 export class AdminDisasterController {
   constructor(
     @Inject(DisasterService) private readonly disasters: DisasterService,
+    @Inject(DisasterEventsService)
+    private readonly events: DisasterEventsService,
   ) {}
 
   @Get()
@@ -65,6 +72,13 @@ export class AdminDisasterController {
   @ApiAcceptedResponse({ description: 'Pipeline job queued' })
   run() {
     return this.disasters.runPipeline();
+  }
+
+  @Sse('stream')
+  @ApiProduces('text/event-stream')
+  @ApiOperation({ summary: 'Stream live disaster updates for the admin queue' })
+  stream(): Observable<MessageEvent> {
+    return this.events.stream();
   }
 
   @Get(':id')
