@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { CommonModule, RedisThrottlerStorage } from './common';
 import { AuthModule } from './module/auth/api/auth.module';
 import { PrismaModule } from './module/prisma/prisma.module';
+import { QueueModule } from './module/queue/queue.module';
 import { RedisModule } from './module/redis/redis.module';
 
 const DEFAULT_LOGIN_RATE_LIMIT = 10;
@@ -21,6 +22,7 @@ function readRateLimit(name: string, fallback: number): number {
     PrismaModule,
     RedisModule,
     CommonModule,
+    QueueModule,
     ThrottlerModule.forRootAsync({
       imports: [CommonModule],
       inject: [RedisThrottlerStorage],
