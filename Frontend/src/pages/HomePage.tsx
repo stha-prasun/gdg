@@ -7,7 +7,7 @@ export const HomePage = () => {
       <AppHeader
         label="Disaster Watch"
         links={[
-          { to: '/admin', label: 'Admin' },
+          { to: '/admin/login', label: 'Admin' },
           { to: '/citizen', label: 'Citizen' },
         ]}
       />
@@ -21,7 +21,7 @@ export const HomePage = () => {
         </p>
         <div className="mt-6 flex gap-6 text-sm">
           <Link
-            to="/admin"
+            to="/admin/login"
             className="rounded bg-accent px-5 py-2.5 font-semibold text-accent-ink"
           >
             Open Admin Dashboard

@@ -4,6 +4,7 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { Toast } from '../components/Toast'
 import { UrgencyScale } from '../components/UrgencyScale'
 import { useToast } from '../hooks/useToast'
+import { signOut } from '../lib/auth'
 import { ADMIN_EVENTS } from '../lib/data'
 import { ageDays, LABEL, longDate, nice, RANK, when } from '../lib/format'
 import type { Disaster } from '../lib/types'
@@ -341,6 +342,7 @@ export const AdminPage = () => {
         links={[
           { to: '/', label: 'Home' },
           { to: '/citizen', label: 'Citizen' },
+          { to: '/admin/login', label: 'Sign out', onClick: signOut },
         ]}
       />
 

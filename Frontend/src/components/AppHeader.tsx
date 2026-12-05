@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 
 export interface AppHeaderProps {
   label?: string
-  links?: { to: string; label: string }[]
+  links?: { to: string; label: string; onClick?: () => void }[]
 }
 
 export const AppHeader = ({ label = 'Admin', links = [] }: AppHeaderProps) => {
@@ -20,6 +20,7 @@ export const AppHeader = ({ label = 'Admin', links = [] }: AppHeaderProps) => {
             <Link
               key={l.to}
               to={l.to}
+              onClick={l.onClick}
               className="text-sm font-medium underline hover:text-accent"
             >
               {l.label}
