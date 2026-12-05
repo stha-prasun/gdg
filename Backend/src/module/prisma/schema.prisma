@@ -23,3 +23,128 @@ model User {
 
   @@map("users")
 }
+
+enum DisasterType {
+  earthquake
+  flood
+  cyclone
+  storm
+  landslide
+  wildfire
+  heatwave
+  cold_wave
+  drought
+  avalanche
+  glacial_lake_outburst
+  tsunami
+  volcanic_eruption
+  lightning
+  other_natural
+
+  @@map("disaster_type")
+}
+
+enum DisasterCountry {
+  NEPAL
+  INDIA
+  CHINA
+
+  @@map("disaster_country")
+}
+
+enum UrgencyLevel {
+  MODERATE
+  HIGH
+  CRITICAL
+
+  @@map("urgency_level")
+}
+
+enum DisasterStatus {
+  PENDING_REVIEW
+  APPROVED
+  HELD
+
+  @@map("disaster_status")
+}
+
+enum MailKind {
+  ADMIN_ALERT
+  CITIZEN_ALERT
+  SUBSCRIBE_CONFIRM
+
+  @@map("mail_kind")
+}
+
+enum MailStatus {
+  QUEUED
+  SENT
+  FAILED
+
+  @@map("mail_status")
+}
+
+model Disaster {
+  id              String         @id @default(uuid())
+  title           String
+  type            DisasterType
+  country         DisasterCountry
+  location        String
+  eventDate       DateTime?      @map("event_date")
+  summary         String
+  sources         Json
+  verification    Json
+  urgency         Json
+  urgencyLevel    UrgencyLevel   @map("urgency_level")
+  status          DisasterStatus @default(PENDING_REVIEW)
+  fingerprint     String         @unique
+  decidedAt       DateTime?      @map("decided_at")
+  decidedByUserId String?        @map("decided_by_user_id")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  alertEmails DisasterAlertEmail[]
+
+  @@index([status, urgencyLevel])
+  @@index([country, eventDate])
+  @@map("disasters")
+}
+
+model DisasterSubscriber {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  isActive         Boolean   @default(false) @map("is_active")
+  confirmToken     String?   @unique @map("confirm_token")
+  confirmedAt      DateTime? @map("confirmed_at")
+  unsubscribeToken String    @unique @map("unsubscribe_token")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  alertEmails DisasterAlertEmail[]
+
+  @@map("disaster_subscribers")
+}
+
+model DisasterAlertEmail {
+  id             String     @id @default(uuid())
+  disasterId     String     @map("disaster_id")
+  subscriberId   String?    @map("subscriber_id")
+  recipientEmail String     @map("recipient_email")
+  kind           MailKind
+  provider       String
+  status         MailStatus @default(QUEUED)
+  attempts       Int        @default(0)
+  messageId      String?    @map("message_id")
+  lastError      String?    @map("last_error")
+  sentAt         DateTime?  @map("sent_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  disaster   Disaster            @relation(fields: [disasterId], references: [id], onDelete: Cascade)
+  subscriber DisasterSubscriber? @relation(fields: [subscriberId], references: [id], onDelete: SetNull)
+
+  @@unique([disasterId, recipientEmail, kind])
+  @@index([status])
+  @@index([disasterId])
+  @@map("disaster_alert_emails")
+}
