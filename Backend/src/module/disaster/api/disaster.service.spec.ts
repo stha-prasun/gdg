@@ -4,6 +4,7 @@ jest.mock('@nestjs/bullmq', () => ({
 
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { MailService } from '../../mail/api/mail.service';
+import type { MailDisaster } from '../../mail/api/types/mail.types';
 import type {
   DisasterStatus,
   DisasterType,
@@ -251,6 +252,79 @@ describe('DisasterService', () => {
       );
 
       expect(mail.sendCitizenAlert).not.toHaveBeenCalled();
+    });
+
+    it('generates safety advice once and passes it to every subscriber', async () => {
+      const { service, disasters, subscribers, mail, rag } = buildService();
+      const first = buildSubscriber('s1');
+      const second = buildSubscriber('s2');
+      const advice = {
+        actions: ['Move to higher ground immediately.'],
+        pages: [6],
+        source: 'Nepal Disaster Safety & Response Guide',
+        foundInContext: true,
+      };
+      disasters.findById.mockResolvedValue(buildEntity());
+      disasters.transition.mockResolvedValue(true);
+      subscribers.findConfirmedActive.mockResolvedValue([first, second]);
+      mail.sendCitizenAlert.mockResolvedValue(undefined);
+      rag.getSafetyAdvice.mockResolvedValue(advice);
+
+      await service.decide(
+        'd1',
+        { decision: 'APPROVE' } as DecisionDto,
+        'user-1',
+      );
+
+      expect(rag.getSafetyAdvice).toHaveBeenCalledTimes(1);
+      expect(rag.getSafetyAdvice).toHaveBeenCalledWith({
+        type: 'flood',
+        title: 'Flood in Kathmandu',
+        summary: 'Summary',
+        location: 'Kathmandu',
+        country: 'Nepal',
+      });
+      expect(mail.sendCitizenAlert).toHaveBeenCalledTimes(2);
+
+      const firstMail = mail.sendCitizenAlert.mock.calls[0][0] as MailDisaster;
+      const secondMail = mail.sendCitizenAlert.mock.calls[1][0] as MailDisaster;
+
+      expect(firstMail).toBe(secondMail);
+      expect(firstMail.safetyAdvice).toEqual({
+        actions: advice.actions,
+        pages: advice.pages,
+        source: advice.source,
+      });
+    });
+
+    it('keeps approving when safety advice generation fails', async () => {
+      const { service, disasters, subscribers, mail, rag } = buildService();
+      disasters.findById.mockResolvedValue(buildEntity());
+      disasters.transition.mockResolvedValue(true);
+      subscribers.findConfirmedActive.mockResolvedValue([
+        buildSubscriber('s1'),
+        buildSubscriber('s2'),
+      ]);
+      mail.sendCitizenAlert.mockResolvedValue(undefined);
+      rag.getSafetyAdvice.mockRejectedValue(new Error('rag down'));
+
+      await expect(
+        service.decide('d1', { decision: 'APPROVE' } as DecisionDto, 'user-1'),
+      ).resolves.toEqual({ id: 'd1', view: 'admin' });
+      expect(mail.sendCitizenAlert).toHaveBeenCalledTimes(2);
+      expect(mail.sendCitizenAlert.mock.calls[0][0]).toMatchObject({
+        safetyAdvice: null,
+      });
+    });
+
+    it('does not generate safety advice for non-approval decisions', async () => {
+      const { service, disasters, rag } = buildService();
+      disasters.findById.mockResolvedValue(buildEntity());
+      disasters.transition.mockResolvedValue(true);
+
+      await service.decide('d1', { decision: 'HOLD' } as DecisionDto, 'user-1');
+
+      expect(rag.getSafetyAdvice).not.toHaveBeenCalled();
     });
 
     it('keeps approving when a citizen alert fails to enqueue', async () => {
