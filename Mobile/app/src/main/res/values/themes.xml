@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Launch window only: Compose owns all real styling once drawn.
+         windowBackground is the paper token so cold start doesn't flash white. -->
+    <style name="Theme.DisasterWatch" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+</resources>

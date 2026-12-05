@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design tokens mirrored from Frontend/src/index.css (see ui/theme/Color.kt).
+         Used only by the launch window; Compose is the source of truth after draw.
+         values-night/ overrides `paper` with the dark token. -->
+    <color name="paper">#F1F3F0</color>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from Frontend/src/components/Icons.tsx (MapPinIcon, viewBox 0 0 20 20).
+     Stroke colour is a placeholder: Icon applies the theme tint as a SrcIn filter. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M10,17.2 s5.2,-4.4 5.2,-8.5 a5.2,5.2 0 1,0 -10.4,0 c0,4.1 5.2,8.5 5.2,8.5 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M11.8,8.7 a1.8,1.8 0 1,1 -3.6,0 a1.8,1.8 0 1,1 3.6,0 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
