@@ -1,17 +1,32 @@
-import type { FormEvent } from 'react'
+import { type FormEvent, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
+import { getErrorMessage } from '../lib/api'
 import { isSignedIn, signIn } from '../lib/auth'
 
 export const AdminLoginPage = () => {
   const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  // Already signed in — no point showing the form again.
   if (isSignedIn()) return <Navigate to="/admin" replace />
 
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    signIn()
-    navigate('/admin', { replace: true })
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (submitting) return
+
+    setError(null)
+    setSubmitting(true)
+
+    try {
+      await signIn(email.trim(), password)
+      navigate('/admin', { replace: true })
+    } catch (loginError) {
+      setError(getErrorMessage(loginError))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -38,6 +53,9 @@ export const AdminLoginPage = () => {
                 id="login-email"
                 type="email"
                 autoComplete="username"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.org"
                 className="mt-1.5 w-full rounded border border-line bg-paper px-3 py-2.5 outline-none focus:border-accent"
               />
@@ -51,21 +69,31 @@ export const AdminLoginPage = () => {
                 id="login-password"
                 type="password"
                 autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 placeholder="••••••••"
                 className="mt-1.5 w-full rounded border border-line bg-paper px-3 py-2.5 outline-none focus:border-accent"
               />
             </div>
           </div>
 
+          {error && (
+            <p className="mt-4 text-sm font-medium text-red-600" role="alert">
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="mt-5 w-full rounded bg-accent px-5 py-2.5 font-semibold text-accent-ink transition hover:opacity-90"
+            disabled={submitting}
+            className="mt-5 w-full rounded bg-accent px-5 py-2.5 font-semibold text-accent-ink transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Sign in
+            {submitting ? 'Signing in…' : 'Sign in'}
           </button>
 
           <p className="mt-3 text-center text-xs text-muted">
-            Demo build — any credentials work.
+            Use your admin account credentials.
           </p>
         </form>
 

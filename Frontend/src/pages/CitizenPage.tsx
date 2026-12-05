@@ -1,4 +1,10 @@
-import { type FormEvent, useMemo, useState } from 'react'
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import {
@@ -8,76 +14,99 @@ import {
   ShieldCheckIcon,
 } from '../components/Icons'
 import { UrgencyScale } from '../components/UrgencyScale'
-import { CITIZEN_EVENTS } from '../lib/data'
+import { toDisaster } from '../lib/adapters'
+import { api, getErrorMessage } from '../lib/api'
 import { longDate, nice, RANK, when } from '../lib/format'
+import type { Disaster } from '../lib/types'
 
 type Country = 'all' | 'Nepal' | 'India' | 'China'
-type Region = 'Nepal' | 'India' | 'China'
 
 const COUNTRIES: Country[] = ['all', 'Nepal', 'India', 'China']
-const REGIONS: Region[] = ['Nepal', 'India', 'China']
 
 export const CitizenPage = () => {
   const [country, setCountry] = useState<Country>('all')
+  const [events, setEvents] = useState<Disaster[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [email, setEmail] = useState('')
-  const [selectedRegions, setSelectedRegions] = useState<Region[]>([
-    'Nepal',
-    'India',
-    'China',
-  ])
-  const [subscribedInfo, setSubscribedInfo] = useState<{
-    email: string
-    regions: Region[]
-  } | null>(null)
+  const [subscribing, setSubscribing] = useState(false)
+  const [subscribeMessage, setSubscribeMessage] = useState<string | null>(null)
+  const [subscribeError, setSubscribeError] = useState<string | null>(null)
+
+  const loadEvents = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const data = await api.disasters.public(signal)
+      setEvents(data.map((item) => toDisaster(item, 'public')))
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setLoadError(getErrorMessage(error))
+    } finally {
+      if (!signal?.aborted) setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadEvents(controller.signal)
+    return () => controller.abort()
+  }, [loadEvents])
 
   const countryCounts = useMemo(() => {
     const counts: Record<Country, number> = {
-      all: CITIZEN_EVENTS.length,
+      all: events.length,
       Nepal: 0,
       India: 0,
       China: 0,
     }
-    for (const ev of CITIZEN_EVENTS) {
+
+    for (const event of events) {
       if (
-        ev.country === 'Nepal' ||
-        ev.country === 'India' ||
-        ev.country === 'China'
+        event.country === 'Nepal' ||
+        event.country === 'India' ||
+        event.country === 'China'
       ) {
-        counts[ev.country] += 1
+        counts[event.country] += 1
       }
     }
+
     return counts
-  }, [])
+  }, [events])
 
   const filtered = useMemo(
     () =>
-      CITIZEN_EVENTS.filter(
-        (e) => country === 'all' || e.country === country,
-      ).sort(
-        (a, b) =>
-          (RANK[b.urgency.level] ?? 0) - (RANK[a.urgency.level] ?? 0) ||
-          (b.sentAt ?? 0) - (a.sentAt ?? 0),
-      ),
-    [country],
+      events
+        .filter((event) => country === 'all' || event.country === country)
+        .sort(
+          (a, b) =>
+            (RANK[b.urgency.level] ?? 0) - (RANK[a.urgency.level] ?? 0) ||
+            (b.sentAt ?? 0) - (a.sentAt ?? 0),
+        ),
+    [country, events],
   )
 
   const [lead, ...rest] = filtered
 
-  const toggleRegion = (region: Region) => {
-    setSelectedRegions((prev) => {
-      if (prev.includes(region)) {
-        return prev.length > 1 ? prev.filter((r) => r !== region) : prev
-      }
-      return [...prev, region]
-    })
-  }
-
-  const onSubscribe = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
+  const onSubscribe = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     const trimmed = email.trim()
-    if (!trimmed) return
-    setSubscribedInfo({ email: trimmed, regions: [...selectedRegions] })
-    setEmail('')
+    if (!trimmed || subscribing) return
+
+    setSubscribing(true)
+    setSubscribeError(null)
+    setSubscribeMessage(null)
+
+    try {
+      const response = await api.subscribers.subscribe(trimmed)
+      setSubscribeMessage(response.message)
+      setEmail('')
+    } catch (error) {
+      setSubscribeError(getErrorMessage(error))
+    } finally {
+      setSubscribing(false)
+    }
   }
 
   return (
@@ -145,7 +174,25 @@ export const CitizenPage = () => {
           </div>
         </section>
 
-        {lead ? (
+        {loading ? (
+          <p
+            className="mt-8 rounded-xl border border-line bg-surface p-8 text-center text-muted"
+            role="status"
+          >
+            Loading verified updates…
+          </p>
+        ) : loadError ? (
+          <div className="mt-8 rounded-xl border border-line bg-surface p-8 text-center">
+            <p className="text-muted">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadEvents()}
+              className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+            >
+              Try again
+            </button>
+          </div>
+        ) : lead ? (
           <>
             <article
               key={lead.id}
@@ -190,13 +237,23 @@ export const CitizenPage = () => {
                       <ShieldCheckIcon className="h-4 w-4 text-accent" />
                       <span>Source verification</span>
                     </h3>
-                    <span className="font-display text-2xl font-bold tabular-nums text-accent">
-                      {Math.round(lead.verification.confidence * 100)}%
-                    </span>
+                    {lead.verification ? (
+                      <span className="font-display text-2xl font-bold tabular-nums text-accent">
+                        {Math.round(lead.verification.confidence * 100)}%
+                      </span>
+                    ) : (
+                      <span className="text-sm font-medium text-muted">
+                        {lead.sources.length}{' '}
+                        {lead.sources.length === 1 ? 'source' : 'sources'}
+                      </span>
+                    )}
                   </div>
 
                   <p className="mt-3 text-sm leading-relaxed text-muted">
-                    {lead.verification.reasoning}
+                    {lead.verification?.reasoning ??
+                      `This dispatch is corroborated by ${lead.sources.length} independent ${
+                        lead.sources.length === 1 ? 'source' : 'sources'
+                      }.`}
                   </p>
                 </div>
 
@@ -204,16 +261,16 @@ export const CitizenPage = () => {
                   className="mt-6 divide-y divide-line border-y border-line"
                   aria-label="Corroborating sources"
                 >
-                  {lead.sources.map((s) => (
+                  {lead.sources.map((source, index) => (
                     <li
-                      key={s.domain}
+                      key={source.url ?? `${source.domain}-${index}`}
                       className="flex items-center justify-between gap-4 py-2.5 text-sm"
                     >
                       <span className="font-medium text-ink">
-                        {s.title ?? s.domain}
+                        {source.title ?? source.domain}
                       </span>
                       <span className="text-right text-xs text-muted">
-                        {s.domain}
+                        {source.domain}
                       </span>
                     </li>
                   ))}
@@ -237,48 +294,52 @@ export const CitizenPage = () => {
                 </div>
 
                 <div className="mt-4 divide-y divide-line border-y border-line">
-                  {rest.map((e) => (
+                  {rest.map((event) => (
                     <article
-                      key={e.id}
+                      key={event.id}
                       className="grid grid-cols-1 gap-4 py-7 md:grid-cols-[200px_1fr] md:gap-8"
                     >
                       <div className="flex flex-col gap-2">
-                        <span className={`sev-${e.urgency.level}`}>
-                          <UrgencyScale level={e.urgency.level} />
+                        <span className={`sev-${event.urgency.level}`}>
+                          <UrgencyScale level={event.urgency.level} />
                         </span>
                         <p className="tabular-nums text-sm text-muted">
-                          {longDate(e)}
+                          {longDate(event)}
                           <br />
                           <span className="text-xs">
-                            {when(e)} ·{' '}
-                            <span className="capitalize">{nice(e.type)}</span>
+                            {when(event)} ·{' '}
+                            <span className="capitalize">
+                              {nice(event.type)}
+                            </span>
                           </span>
                         </p>
                       </div>
 
                       <div>
                         <h3 className="font-display text-xl font-bold leading-snug tracking-[-0.01em]">
-                          {e.title}
+                          {event.title}
                         </h3>
 
                         <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-muted">
                           <MapPinIcon className="h-3.5 w-3.5 text-accent" />
                           <span>
-                            {e.location}, {e.country}
+                            {event.location}, {event.country}
                           </span>
                         </p>
 
                         <p className="mt-3 max-w-[64ch] text-[15px] leading-relaxed text-ink/90">
-                          {e.summary}
+                          {event.summary}
                         </p>
 
                         <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted">
                           <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
                           <span>
                             Confirmed by{' '}
-                            {e.sources
-                              .map((s) =>
-                                s.title ? `${s.title} (${s.domain})` : s.domain,
+                            {event.sources
+                              .map((source) =>
+                                source.title
+                                  ? `${source.title} (${source.domain})`
+                                  : source.domain,
                               )
                               .join(', ')}
                           </span>
@@ -309,41 +370,13 @@ export const CitizenPage = () => {
                 Get verified updates by email
               </h2>
               <p className="mt-2 max-w-[46ch] text-sm leading-relaxed text-muted">
-                Choose the regions you want to follow. Alerts are dispatched
-                only when multiple independent outlets corroborate an event.
+                Subscribe once and receive every verified alert from Nepal,
+                India and China. Confirm your address from the email we send.
               </p>
             </div>
 
             <div className="lg:col-span-7">
-              <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0">
-                <legend className="sr-only">Select alert regions</legend>
-                <span
-                  aria-hidden="true"
-                  className="mr-1 text-xs font-medium text-muted"
-                >
-                  Regions:
-                </span>
-                {REGIONS.map((region) => {
-                  const active = selectedRegions.includes(region)
-                  return (
-                    <button
-                      key={region}
-                      type="button"
-                      onClick={() => toggleRegion(region)}
-                      aria-pressed={active}
-                      className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                        active
-                          ? 'border-accent bg-accent text-accent-ink'
-                          : 'border-line bg-paper text-muted hover:text-ink'
-                      }`}
-                    >
-                      {region}
-                    </button>
-                  )
-                })}
-              </fieldset>
-
-              <div className="mt-3.5 flex flex-col gap-3 sm:flex-row">
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <label htmlFor="sub-email" className="sr-only">
                   Email address
                 </label>
@@ -352,28 +385,41 @@ export const CitizenPage = () => {
                   type="email"
                   required
                   value={email}
-                  onChange={(ev) => setEmail(ev.target.value)}
+                  onChange={(event) => setEmail(event.target.value)}
                   placeholder="you@example.org"
                   className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-3.5 py-2.5 text-[15px] text-ink outline-none transition placeholder:text-muted focus:border-accent"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+                  disabled={subscribing}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <MailIcon className="h-4 w-4" />
-                  <span>Subscribe</span>
+                  <span>{subscribing ? 'Subscribing…' : 'Subscribe'}</span>
                 </button>
               </div>
 
-              {subscribedInfo && (
+              {subscribeMessage && (
                 <p
                   className="mt-3 text-sm font-medium text-accent"
                   role="status"
                 >
-                  Subscribed {subscribedInfo.email} for verified alerts in{' '}
-                  {subscribedInfo.regions.join(', ')}.
+                  {subscribeMessage}
                 </p>
               )}
+
+              {subscribeError && (
+                <p
+                  className="mt-3 text-sm font-medium text-red-600"
+                  role="alert"
+                >
+                  {subscribeError}
+                </p>
+              )}
+
+              <p className="mt-3 text-xs text-muted">
+                Double opt-in: check your inbox to confirm your subscription.
+              </p>
             </div>
           </form>
         </section>

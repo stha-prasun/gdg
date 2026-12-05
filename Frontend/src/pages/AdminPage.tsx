@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Toast } from '../components/Toast'
 import { UrgencyScale } from '../components/UrgencyScale'
 import { useToast } from '../hooks/useToast'
+import { toDisaster } from '../lib/adapters'
+import { api, getErrorMessage } from '../lib/api'
 import { signOut } from '../lib/auth'
-import { ADMIN_EVENTS } from '../lib/data'
 import { ageDays, LABEL, longDate, nice, RANK, when } from '../lib/format'
-import type { Disaster } from '../lib/types'
+import type { Disaster, UiStatus } from '../lib/types'
 
-type Tab = 'pending' | 'sent' | 'held'
+type Tab = UiStatus
 type Country = 'all' | 'Nepal' | 'India' | 'China'
 type Action = 'send' | 'hold' | 'restore'
 
@@ -20,6 +21,12 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 
 const COUNTRIES: Country[] = ['all', 'Nepal', 'India', 'China']
+
+const DECISION: Record<Action, 'APPROVE' | 'HOLD' | 'RESTORE'> = {
+  send: 'APPROVE',
+  hold: 'HOLD',
+  restore: 'RESTORE',
+}
 
 const ACTION_COPY: Record<
   Action,
@@ -46,90 +53,122 @@ const ACTION_COPY: Record<
 }
 
 export const AdminPage = () => {
-  const [events, setEvents] = useState<Disaster[]>(ADMIN_EVENTS)
+  const [events, setEvents] = useState<Disaster[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<Tab>('pending')
   const [country, setCountry] = useState<Country>('all')
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pendingAction, setPendingAction] = useState<Action | null>(null)
 
   const toast = useToast()
 
+  const loadEvents = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const data = await api.disasters.admin()
+      setEvents(data.map((item) => toDisaster(item, 'admin')))
+    } catch (error) {
+      setLoadError(getErrorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadEvents()
+  }, [loadEvents])
+
   const counts = useMemo(() => {
     const out: Record<Tab, number> = { pending: 0, sent: 0, held: 0 }
-    for (const e of events) out[e.status] += 1
+    for (const event of events) out[event.status] += 1
     return out
   }, [events])
 
   const displayed = useMemo(() => {
     const list = events.filter(
-      (e) => e.status === tab && (country === 'all' || e.country === country),
+      (event) =>
+        event.status === tab &&
+        (country === 'all' || event.country === country),
     )
+
     return [...list].sort(
       (a, b) =>
         (RANK[b.urgency.level] ?? 0) - (RANK[a.urgency.level] ?? 0) ||
-        ageDays(a) - ageDays(b),
+        (ageDays(a) ?? Number.MAX_SAFE_INTEGER) -
+          (ageDays(b) ?? Number.MAX_SAFE_INTEGER),
     )
-  }, [events, tab, country])
+  }, [country, events, tab])
 
   const selected = useMemo(
     () =>
       selectedId === null
         ? null
-        : (events.find((e) => e.id === selectedId) ?? null),
+        : (events.find((event) => event.id === selectedId) ?? null),
     [events, selectedId],
   )
 
-  // Returning to the queue clears a selection that no longer exists in the tab.
   useEffect(() => {
     if (selected && selected.status !== tab) setSelectedId(null)
   }, [selected, tab])
 
-  const applyAction = () => {
-    if (!pendingAction || !selected) return
+  const applyAction = async () => {
+    if (!pendingAction || !selected || busy) return
+
     const action = pendingAction
     const id = selected.id
 
-    setEvents((prev) =>
-      prev.map((e) => {
-        if (e.id !== id) return e
-        if (action === 'send')
-          return { ...e, status: 'sent', sentAt: Date.now() }
-        if (action === 'hold') return { ...e, status: 'held' }
-        return { ...e, status: 'pending' }
-      }),
-    )
+    setBusy(true)
+    setActionError(null)
 
-    setPendingAction(null)
-    toast.show(ACTION_COPY[action].toast)
+    try {
+      const updated = await api.disasters.decide(id, DECISION[action])
+      const mapped = toDisaster(updated, 'admin')
 
-    if (action === 'send') setTab('sent')
-    if (action === 'restore') setTab('pending')
-    if (action === 'hold') setTab('held')
+      setEvents((prev) =>
+        prev.map((event) => (event.id === mapped.id ? mapped : event)),
+      )
+      setPendingAction(null)
+      toast.show(ACTION_COPY[action].toast)
+
+      if (action === 'send') setTab('sent')
+      if (action === 'restore') setTab('pending')
+      if (action === 'hold') setTab('held')
+    } catch (error) {
+      setPendingAction(null)
+      setActionError(getErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const selectEvent = (id: number) => setSelectedId(id)
+  const selectEvent = (id: string) => setSelectedId(id)
 
   const queue = (
     <div className="flex-1 min-w-0 border-line lg:border-r">
       <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-        {TABS.map((t) => (
+        {TABS.map((item) => (
           <button
-            key={t.key}
+            key={item.key}
             type="button"
             onClick={() => {
-              setTab(t.key)
+              setTab(item.key)
               setSelectedId(null)
             }}
-            aria-pressed={tab === t.key}
+            aria-pressed={tab === item.key}
             className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
-              tab === t.key
+              tab === item.key
                 ? 'border-accent bg-accent text-accent-ink'
                 : 'border-line hover:bg-surface'
             }`}
           >
-            {t.label}{' '}
-            <span className={tab === t.key ? 'opacity-80' : 'text-muted'}>
-              {counts[t.key]}
+            {item.label}{' '}
+            <span className={tab === item.key ? 'opacity-80' : 'text-muted'}>
+              {counts[item.key]}
             </span>
           </button>
         ))}
@@ -157,21 +196,36 @@ export const AdminPage = () => {
       </div>
 
       <div className="border-t border-line">
-        {displayed.length === 0 ? (
+        {loading ? (
+          <p className="px-4 py-12 text-center text-muted" role="status">
+            Loading the review queue…
+          </p>
+        ) : loadError ? (
+          <div className="px-4 py-12 text-center">
+            <p className="text-muted">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadEvents()}
+              className="mt-4 rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+            >
+              Try again
+            </button>
+          </div>
+        ) : displayed.length === 0 ? (
           <p className="px-4 py-12 text-center text-muted">
             Nothing needs a decision right now.
           </p>
         ) : (
-          displayed.map((e) => {
-            const isSel = e.id === selectedId
+          displayed.map((event) => {
+            const isSelected = event.id === selectedId
             return (
               <button
-                key={e.id}
+                key={event.id}
                 type="button"
-                onClick={() => selectEvent(e.id)}
-                aria-current={isSel ? 'true' : undefined}
-                className={`sev-${e.urgency.level} relative block w-full border-b border-line py-4 pl-7 pr-5 text-left transition ${
-                  isSel ? 'bg-surface' : 'hover:bg-surface'
+                onClick={() => selectEvent(event.id)}
+                aria-current={isSelected ? 'true' : undefined}
+                className={`sev-${event.urgency.level} relative block w-full border-b border-line py-4 pl-7 pr-5 text-left transition ${
+                  isSelected ? 'bg-surface' : 'hover:bg-surface'
                 }`}
               >
                 <span
@@ -179,14 +233,14 @@ export const AdminPage = () => {
                   aria-hidden="true"
                 />
                 <span className="block font-display text-[17px] font-semibold leading-snug">
-                  {e.title}
+                  {event.title}
                 </span>
                 <span className="mt-1 block text-sm text-muted">
-                  {e.location}, {e.country}
+                  {event.location}, {event.country}
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <UrgencyScale level={e.urgency.level} />
-                  <span className="text-muted">{when(e)}</span>
+                  <UrgencyScale level={event.urgency.level} />
+                  <span className="text-muted">{when(event)}</span>
                 </span>
               </button>
             )
@@ -233,7 +287,9 @@ export const AdminPage = () => {
           <div>
             <dt className="text-sm text-muted">Verified</dt>
             <dd className="mt-0.5 text-sm font-medium">
-              {Math.round(selected.verification.confidence * 100)}% confidence
+              {selected.verification
+                ? `${Math.round(selected.verification.confidence * 100)}% confidence`
+                : 'Not reported'}
             </dd>
           </div>
         </dl>
@@ -243,17 +299,28 @@ export const AdminPage = () => {
         </p>
 
         <h2 className="mt-8 font-display text-lg font-bold">Verification</h2>
-        <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-muted">
-          {selected.verification.reasoning}
-        </p>
+        {selected.verification ? (
+          <>
+            <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-muted">
+              {selected.verification.reasoning}
+            </p>
+            <p className="mt-2 text-sm font-medium text-accent">
+              {Math.round(selected.verification.confidence * 100)}% confidence
+            </p>
+          </>
+        ) : (
+          <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-muted">
+            Verification details are not available for this update.
+          </p>
+        )}
         <ul className="mt-3 divide-y divide-line border-y border-line">
-          {selected.sources.map((s) => (
+          {selected.sources.map((source, index) => (
             <li
-              key={s.domain}
+              key={source.url ?? `${source.domain}-${index}`}
               className="flex justify-between gap-4 py-2.5 text-sm"
             >
-              <span className="font-medium">{s.domain}</span>
-              <span className="text-right text-muted">{s.title}</span>
+              <span className="font-medium">{source.domain}</span>
+              <span className="text-right text-muted">{source.title}</span>
             </li>
           ))}
         </ul>
@@ -285,7 +352,8 @@ export const AdminPage = () => {
               {selected.summary}
             </p>
             <p className="mt-4 text-sm text-[#6a7880]">
-              Reported by {selected.sources.map((s) => s.domain).join(', ')}
+              Reported by{' '}
+              {selected.sources.map((source) => source.domain).join(', ')}
             </p>
           </div>
         </div>
@@ -346,6 +414,15 @@ export const AdminPage = () => {
       />
 
       <main className="mx-auto max-w-7xl px-0 py-6 lg:px-6">
+        {actionError && (
+          <p
+            className="mb-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm font-medium text-red-600"
+            role="alert"
+          >
+            {actionError}
+          </p>
+        )}
+
         <div className="overflow-hidden rounded-lg border border-line bg-paper">
           <div className="flex flex-col lg:flex-row">
             <div
@@ -362,9 +439,18 @@ export const AdminPage = () => {
         open={pendingAction !== null}
         title={pendingAction ? ACTION_COPY[pendingAction].title : ''}
         body={pendingAction ? ACTION_COPY[pendingAction].body : ''}
-        okLabel={pendingAction ? ACTION_COPY[pendingAction].ok : 'OK'}
+        okLabel={
+          busy
+            ? 'Working…'
+            : pendingAction
+              ? ACTION_COPY[pendingAction].ok
+              : 'OK'
+        }
+        okDisabled={busy}
         onConfirm={applyAction}
-        onClose={() => setPendingAction(null)}
+        onClose={() => {
+          if (!busy) setPendingAction(null)
+        }}
       />
 
       <Toast visible={toast.visible} msg={toast.msg} />

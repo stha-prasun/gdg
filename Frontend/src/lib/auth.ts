@@ -1,27 +1,39 @@
-const KEY = 'dw-admin-auth'
+import { api } from './api'
+import { clearSession, hasSession, readSession, writeSession } from './session'
+import type { AuthSession } from './types'
 
-const read = () => {
+export const isSignedIn = hasSession
+
+export const getSession = readSession
+
+export const signIn = async (
+  email: string,
+  password: string,
+): Promise<AuthSession> => {
+  const session = await api.auth.login(email, password)
+  writeSession(session)
+  return session
+}
+
+export const refreshSession = async (
+  signal?: AbortSignal,
+): Promise<AuthSession> => {
+  const session = await api.auth.me(signal)
+  writeSession(session)
+  return session
+}
+
+export const signOut = async (): Promise<void> => {
+  const csrfToken = readSession()?.csrfToken
+  clearSession()
+
+  if (!csrfToken) return
+
   try {
-    return typeof window !== 'undefined' && sessionStorage.getItem(KEY) === '1'
+    await api.auth.logout(csrfToken)
   } catch {
-    return false
+    return
   }
 }
 
-export const isSignedIn = read
-
-export const signIn = () => {
-  try {
-    sessionStorage.setItem(KEY, '1')
-  } catch {
-    /* storage unavailable — sign-in becomes a no-op */
-  }
-}
-
-export const signOut = () => {
-  try {
-    sessionStorage.removeItem(KEY)
-  } catch {
-    /* storage unavailable — nothing to clear */
-  }
-}
+export const clearAuth = clearSession

@@ -5,6 +5,7 @@ export interface ConfirmModalProps {
   title: string
   body: string
   okLabel?: string
+  okDisabled?: boolean
   onConfirm: () => void
   onClose?: () => void
 }
@@ -14,6 +15,7 @@ export const ConfirmModal = ({
   title,
   body,
   okLabel = 'OK',
+  okDisabled = false,
   onConfirm,
   onClose,
 }: ConfirmModalProps) => {
@@ -67,7 +69,8 @@ export const ConfirmModal = ({
           <button
             ref={okRef}
             type="button"
-            className="rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"
+            disabled={okDisabled}
+            className="rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
             onClick={onConfirm}
           >
             {okLabel}
