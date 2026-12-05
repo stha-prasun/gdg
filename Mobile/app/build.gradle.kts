@@ -17,6 +17,12 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        val apiBaseUrl = (project.findProperty("disasterwatch.apiBaseUrl") as String?)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "http://10.0.2.2:3000/api/v1"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -33,6 +39,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

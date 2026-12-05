@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon variant: one alpha silhouette of the crest, tinted by the system. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28.5,76.95 L45.6,49.05 L58.2,66.75 L67.2,53.85 L79.5,76.95 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M73.5,37.95m-6.9,0a6.9,6.9 0 1,0 13.8,0a6.9,6.9 0 1,0 -13.8,0" />
+</vector>
