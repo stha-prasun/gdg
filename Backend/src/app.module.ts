@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { CommonModule, RedisThrottlerStorage } from './common';
 import { AuthModule } from './module/auth/api/auth.module';
+import { DisasterModule } from './module/disaster/api/disaster.module';
 import { PrismaModule } from './module/prisma/prisma.module';
 import { QueueModule } from './module/queue/queue.module';
 import { RedisModule } from './module/redis/redis.module';
@@ -58,6 +59,7 @@ function readRateLimit(name: string, fallback: number): number {
     }),
     AuthModule,
     SubscriberModule,
+    DisasterModule,
   ],
   controllers: [],
   providers: [],
