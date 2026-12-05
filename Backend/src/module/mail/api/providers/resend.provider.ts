@@ -18,7 +18,10 @@ export class ResendProvider implements MailProvider {
 
   constructor() {
     this.apiKey = process.env.RESEND_API_KEY?.trim() ?? '';
-    this.fromEmail = process.env.MAIL_FROM_EMAIL?.trim() ?? '';
+    this.fromEmail =
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      process.env.MAIL_FROM_EMAIL?.trim() ||
+      '';
     this.fromName =
       process.env.MAIL_FROM_NAME?.trim() || DEFAULT_MAIL_FROM_NAME;
   }
@@ -30,7 +33,7 @@ export class ResendProvider implements MailProvider {
   async send(message: MailMessage): Promise<MailSendResult> {
     if (!this.isConfigured()) {
       throw new Error(
-        'Resend mail provider is not configured (RESEND_API_KEY, MAIL_FROM_EMAIL)',
+        'Resend mail provider is not configured (RESEND_API_KEY, RESEND_FROM_EMAIL or MAIL_FROM_EMAIL)',
       );
     }
 

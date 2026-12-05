@@ -41,11 +41,13 @@ export class MailService {
   ) {}
 
   async sendAdminAlert(disaster: MailDisaster): Promise<void> {
-    const recipient = process.env.SEED_ADMIN_EMAIL?.trim();
+    const recipient =
+      process.env.SEED_ADMIN_EMAIL?.trim() ||
+      process.env.RESEND_TO_EMAIL?.trim();
 
     if (!recipient) {
       this.logger.warn(
-        `SEED_ADMIN_EMAIL is not set; skipping admin alert for disaster ${disaster.id}`,
+        `SEED_ADMIN_EMAIL or RESEND_TO_EMAIL is not set; skipping admin alert for disaster ${disaster.id}`,
       );
       return;
     }
